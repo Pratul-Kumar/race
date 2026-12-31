@@ -2,6 +2,8 @@
 
 import { useFrame } from "@react-three/fiber";
 import { useState } from "react";
+import { SafeGLBModel } from "@/components/game/GLBModel";
+import { getVehicleModelEntry } from "@/game/assets/modelRegistry";
 import type { GameSimulation } from "@/game/engine/GameSimulation";
 import type { TrafficEntity } from "@/types/game";
 
@@ -160,9 +162,9 @@ function TrafficVehicleMesh({ item }: { item: TrafficEntity }) {
     );
   }
 
-  // Smooth Rounded Cartoon Vehicle Mesh
-  return (
-    <group position={[item.x, 0, item.z]}>
+  const modelEntry = getVehicleModelEntry(item.vehicleType);
+  const proceduralVehicle = (
+    <>
       <mesh
         position={[0, item.height * 0.42, 0]}
         rotation={[Math.PI / 2, 0, 0]}
@@ -209,6 +211,21 @@ function TrafficVehicleMesh({ item }: { item: TrafficEntity }) {
         <sphereGeometry args={[0.13, 8, 8]} />
         <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={0.85} />
       </mesh>
+    </>
+  );
+
+  // Smooth Rounded Cartoon Vehicle Mesh (with Sketchfab GLB override if present in public/models/)
+  return (
+    <group position={[item.x, 0, item.z]}>
+      {modelEntry ? (
+        <SafeGLBModel
+          url={modelEntry.localPath}
+          targetHeight={modelEntry.targetHeight}
+          fallback={proceduralVehicle}
+        />
+      ) : (
+        proceduralVehicle
+      )}
     </group>
   );
 }

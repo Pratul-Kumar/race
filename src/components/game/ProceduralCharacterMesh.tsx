@@ -3,6 +3,8 @@
 import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
 import * as THREE from "three";
+import { SafeGLBModel } from "@/components/game/GLBModel";
+import { getCharacterModelEntry } from "@/game/assets/modelRegistry";
 import type { AnimationState, CharacterConfig } from "@/types/game";
 
 interface ProceduralCharacterMeshProps {
@@ -206,6 +208,7 @@ export function ProceduralCharacterMesh({
   });
 
   const finalScale = isBoss ? scale * 1.35 : scale;
+  const modelEntry = getCharacterModelEntry(character.id);
 
   return (
     <group ref={rootRef} scale={[finalScale, finalScale, finalScale]}>
@@ -237,6 +240,9 @@ export function ProceduralCharacterMesh({
         </group>
       )}
 
+      {(() => {
+        const proceduralFallback = (
+          <>
       {/* SMOOTH ROUNDED SCOOTER / MOTORCYCLE MESH */}
       {isMoto && (
         <group position={[0, 0, 0]}>
@@ -522,6 +528,20 @@ export function ProceduralCharacterMesh({
           </mesh>
         </group>
       </group>
+          </>
+        );
+
+        return modelEntry ? (
+          <SafeGLBModel
+            url={modelEntry.localPath}
+            targetHeight={modelEntry.targetHeight}
+            animState={animState}
+            fallback={proceduralFallback}
+          />
+        ) : (
+          proceduralFallback
+        );
+      })()}
     </group>
   );
 }
