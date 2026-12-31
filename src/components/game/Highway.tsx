@@ -211,49 +211,59 @@ export function Highway({ simRef, environment }: HighwayProps) {
             />
           </mesh>
 
-          {/* Dark 4-Lane Highway Surface (4 lanes * 3.0m = 12.6m) */}
-          <mesh
-            position={[0, 0, 0]}
-            rotation={[-Math.PI / 2, 0, 0]}
-            receiveShadow
-          >
-            <planeGeometry args={[12.8, SEGMENT_LENGTH]} />
-            <meshStandardMaterial
-              color={environment.roadColor}
-              roughness={0.85}
-            />
-          </mesh>
-
-          {/* Yellow-and-Black Striped Curbs */}
-          {[-14, -10, -6, -2, 2, 6, 10, 14].map((curbZ, cIdx) => {
-            const curbColor = cIdx % 2 === 0 ? "#facc15" : "#18181b";
-            return (
-              <group key={curbZ}>
-                <mesh position={[-6.7, 0.08, curbZ]}>
-                  <boxGeometry args={[0.6, 0.16, 4.0]} />
-                  <meshStandardMaterial color={curbColor} />
+          {/* Highway Attack GLB (or crisp 4-lane procedural fallback) */}
+          <SafeGLBModel
+            url="/models/highway_attack.glb"
+            targetHeight={6.0}
+            rotationY={0}
+            fallback={
+              <>
+                {/* Dark 4-Lane Highway Surface (4 lanes * 3.0m = 12.6m) */}
+                <mesh
+                  position={[0, 0, 0]}
+                  rotation={[-Math.PI / 2, 0, 0]}
+                  receiveShadow
+                >
+                  <planeGeometry args={[12.8, SEGMENT_LENGTH]} />
+                  <meshStandardMaterial
+                    color={environment.roadColor}
+                    roughness={0.85}
+                  />
                 </mesh>
-                <mesh position={[6.7, 0.08, curbZ]}>
-                  <boxGeometry args={[0.6, 0.16, 4.0]} />
-                  <meshStandardMaterial color={curbColor} />
-                </mesh>
-              </group>
-            );
-          })}
 
-          {/* Crisp White Dashed Lane Lines for 4 Lanes (-3.0, 0, 3.0) */}
-          {[-3.0, 0, 3.0].map((laneLineX) =>
-            [-12, -4, 4, 12].map((dashZ) => (
-              <mesh
-                key={`${laneLineX}_${dashZ}`}
-                position={[laneLineX, 0.02, dashZ]}
-                rotation={[-Math.PI / 2, 0, 0]}
-              >
-                <planeGeometry args={[0.16, 4.2]} />
-                <meshStandardMaterial color="#ffffff" />
-              </mesh>
-            ))
-          )}
+                {/* Yellow-and-Black Striped Curbs */}
+                {[-14, -10, -6, -2, 2, 6, 10, 14].map((curbZ, cIdx) => {
+                  const curbColor = cIdx % 2 === 0 ? "#facc15" : "#18181b";
+                  return (
+                    <group key={curbZ}>
+                      <mesh position={[-6.7, 0.08, curbZ]}>
+                        <boxGeometry args={[0.6, 0.16, 4.0]} />
+                        <meshStandardMaterial color={curbColor} />
+                      </mesh>
+                      <mesh position={[6.7, 0.08, curbZ]}>
+                        <boxGeometry args={[0.6, 0.16, 4.0]} />
+                        <meshStandardMaterial color={curbColor} />
+                      </mesh>
+                    </group>
+                  );
+                })}
+
+                {/* Crisp White Dashed Lane Lines for 4 Lanes (-3.0, 0, 3.0) */}
+                {[-3.0, 0, 3.0].map((laneLineX) =>
+                  [-12, -4, 4, 12].map((dashZ) => (
+                    <mesh
+                      key={`${laneLineX}_${dashZ}`}
+                      position={[laneLineX, 0.02, dashZ]}
+                      rotation={[-Math.PI / 2, 0, 0]}
+                    >
+                      <planeGeometry args={[0.16, 4.2]} />
+                      <meshStandardMaterial color="#ffffff" />
+                    </mesh>
+                  ))
+                )}
+              </>
+            }
+          />
 
           {/* Environment Props Left & Right */}
           <RoadsideProps theme={environment.propTheme} side={-1} />

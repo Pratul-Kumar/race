@@ -23,7 +23,7 @@ test.describe("NETAJI RUSH E2E Gameplay", () => {
     // Environment Select
     await page.getByTestId("nav-environments").click();
     await expect(page.getByTestId("environment-selector")).toBeVisible();
-    await page.getByTestId("env-card-delhi").click();
+    await page.getByTestId("env-card-mumbai").click();
     await page.getByRole("button", { name: "Back" }).click();
 
     // Start Endless Mode

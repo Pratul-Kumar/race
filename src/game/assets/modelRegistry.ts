@@ -101,6 +101,15 @@ export const SKETCHFAB_MODELS: SketchfabModelEntry[] = [
     url: "https://sketchfab.com/3d-models/glb-file-indian-market-for-hindi-kahaniya-f3e9198212bd4eedb7f443b5966c518d",
     targetHeight: 4.5,
   },
+  {
+    key: "highway_attack",
+    localPath: "/models/highway_attack.glb",
+    sketchfabId: "a94910cd11da467e8008c5cf2a24ae9b",
+    title: "Highway Attack",
+    author: "berkay.id",
+    url: "https://sketchfab.com/3d-models/highway-attack-a94910cd11da467e8008c5cf2a24ae9b",
+    targetHeight: 6.0,
+  },
 ];
 
 export function getCharacterModelEntry(

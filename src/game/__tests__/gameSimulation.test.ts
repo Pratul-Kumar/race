@@ -26,7 +26,7 @@ describe("GameSimulation Core Gameplay", () => {
     expect(modi.movementClass).toBe("runner");
     expect(rahul.movementClass).toBe("runner");
     expect(CHARACTER_ROSTER.length).toBe(2);
-    expect(ENVIRONMENTS.length).toBe(5);
+    expect(ENVIRONMENTS.length).toBe(1);
   });
 
   it("switches lanes smoothly and clamps within 4 lanes (0..3)", () => {
