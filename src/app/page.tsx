@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { CharacterSelector } from "@/components/game/CharacterSelector";
 import { CreditsModal } from "@/components/game/CreditsModal";
 import { EnvironmentSelector } from "@/components/game/EnvironmentSelector";
@@ -19,9 +19,24 @@ const GameCanvas = dynamic(
   { ssr: false }
 );
 
+type ShowcaseAngle = "front" | "side" | "back" | "kick" | null;
+
 export default function HomePage() {
   const screen = useGameStore((s) => s.screen);
   const hydrateSave = useGameStore((s) => s.hydrateSave);
+  const [showcaseAngle] = useState<ShowcaseAngle>(() => {
+    if (typeof window === "undefined") return null;
+    const angle = new URLSearchParams(window.location.search).get("showcase");
+    if (
+      angle === "front" ||
+      angle === "side" ||
+      angle === "back" ||
+      angle === "kick"
+    ) {
+      return angle;
+    }
+    return null;
+  });
 
   useEffect(() => {
     hydrateSave();
@@ -29,30 +44,34 @@ export default function HomePage() {
 
   return (
     <main className="relative h-full w-full overflow-hidden bg-slate-950">
-      <GameCanvas />
+      <GameCanvas showcaseAngle={showcaseAngle} />
 
-      {screen === "menu" && <MainMenu />}
-      {screen === "characterSelect" && <CharacterSelector />}
-      {screen === "environmentSelect" && <EnvironmentSelector />}
-      {screen === "modeSelect" && <ModeSelector />}
-      {screen === "settings" && <SettingsModal />}
-      {screen === "credits" && <CreditsModal />}
-
-      {screen === "playing" && (
+      {!showcaseAngle && (
         <>
-          <GameHUD />
-          <MobileControls />
+          {screen === "menu" && <MainMenu />}
+          {screen === "characterSelect" && <CharacterSelector />}
+          {screen === "environmentSelect" && <EnvironmentSelector />}
+          {screen === "modeSelect" && <ModeSelector />}
+          {screen === "settings" && <SettingsModal />}
+          {screen === "credits" && <CreditsModal />}
+
+          {screen === "playing" && (
+            <>
+              <GameHUD />
+              <MobileControls />
+            </>
+          )}
+
+          {screen === "paused" && (
+            <>
+              <GameHUD />
+              <PauseMenu />
+            </>
+          )}
+
+          {screen === "gameOver" && <GameOverScreen />}
         </>
       )}
-
-      {screen === "paused" && (
-        <>
-          <GameHUD />
-          <PauseMenu />
-        </>
-      )}
-
-      {screen === "gameOver" && <GameOverScreen />}
     </main>
   );
 }

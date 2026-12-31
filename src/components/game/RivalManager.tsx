@@ -86,7 +86,9 @@ export function RivalManager({ simRef }: RivalManagerProps) {
   useFrame(() => {
     const sim = simRef.current;
     if (!sim) return;
-    setRivals([...sim.rivals]);
+    setRivals(
+      sim.rivals.filter((r) => r.kicked || r.z < sim.player.z + 0.8)
+    );
     setCollectibles([...sim.collectibles]);
     setBossPos({
       active: sim.boss.active && sim.boss.health > 0,

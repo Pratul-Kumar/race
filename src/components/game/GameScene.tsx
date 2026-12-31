@@ -224,18 +224,23 @@ export function GameScene() {
 
   return (
     <>
-      <color attach="background" args={[environment.skyBottomColor]} />
-      <fog attach="fog" args={[environment.fogColor, 38, 135]} />
+      <color attach="background" args={["#f97316"]} />
+      <fog attach="fog" args={["#fb923c", 48, 155]} />
 
-      <hemisphereLight
-        args={[environment.skyTopColor, environment.groundColor, 0.75]}
-      />
-      <ambientLight color={environment.ambientLightColor} intensity={0.55} />
+      <hemisphereLight args={["#fed7aa", "#475569", 0.95]} />
       <directionalLight
-        color={environment.sunColor}
-        position={[16, 26, -20]}
-        intensity={1.45}
+        color="#fff7ed"
+        position={[12, 24, 18]}
+        intensity={1.55}
         castShadow={qualityLevel !== "low"}
+        shadow-mapSize={[1024, 1024]}
+        shadow-bias={-0.0004}
+      />
+      {/* Warm rim light from front-left to separate character silhouette */}
+      <directionalLight
+        color="#fde68a"
+        position={[-10, 8, -16]}
+        intensity={0.95}
       />
 
       <GameCamera simRef={simRef} environment={environment} />

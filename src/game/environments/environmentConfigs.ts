@@ -20,8 +20,8 @@ export const ENVIRONMENTS: EnvironmentConfig[] = [
     sunColor: "#fde68a",
     trafficTypes: ["auto", "car", "truck", "dj_truck", "police", "vip", "motorcycle"],
     obstacleTypes: ["police_naka", "barricade", "cone", "stall", "pothole"],
-    cameraOffsetZ: 7.5,
-    cameraOffsetY: 4.2,
+    cameraOffsetZ: 5.5,
+    cameraOffsetY: 3.1,
     propTheme: "mumbai",
   },
 ];
