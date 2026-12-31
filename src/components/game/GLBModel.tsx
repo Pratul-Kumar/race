@@ -4,6 +4,7 @@ import { useAnimations, useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import React, { Component, Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { clone as skeletonClone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { AnimationState } from "@/types/game";
 
 interface ErrorBoundaryProps {
@@ -50,18 +51,28 @@ function GLBInner({
   const groupRef = useRef<THREE.Group>(null);
   const { scene, animations } = useGLTF(url);
 
-  const { clonedScene, normScale, yOffset } = useMemo(() => {
-    const clone = scene.clone(true);
+  const { clonedScene, normScale, xOffset, yOffset, zOffset } = useMemo(() => {
+    const clone = skeletonClone(scene);
+    clone.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        obj.frustumCulled = false;
+      }
+    });
     const box = new THREE.Box3().setFromObject(clone);
     const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
     box.getSize(size);
+    box.getCenter(center);
+
     const h = Math.max(0.01, size.y);
     const scale = targetHeight / h;
     const minY = box.min.y * scale;
     return {
       clonedScene: clone,
       normScale: scale,
+      xOffset: -center.x * scale,
       yOffset: -minY,
+      zOffset: -center.z * scale,
     };
   }, [scene, targetHeight]);
 
@@ -74,7 +85,9 @@ function GLBInner({
 
     const preferred =
       names.find((n) =>
-        n.toLowerCase().includes(animState === "kick" ? "kick" : animState ?? "run")
+        n
+          .toLowerCase()
+          .includes(animState === "kick" ? "kick" : animState ?? "run")
       ) ?? names[0];
 
     const action = actions[preferred];
@@ -112,8 +125,16 @@ function GLBInner({
   });
 
   return (
-    <group ref={groupRef} position={[0, yOffset, 0]} rotation={[0, rotationY, 0]}>
-      <primitive object={clonedScene} scale={normScale} />
+    <group
+      ref={groupRef}
+      position={[0, yOffset, 0]}
+      rotation={[0, rotationY, 0]}
+    >
+      <primitive
+        object={clonedScene}
+        scale={normScale}
+        position={[xOffset, 0, zOffset]}
+      />
     </group>
   );
 }
@@ -132,6 +153,12 @@ const availableModelCache = new Map<string, boolean>([
   ["/models/auto.glb", true],
   ["/models/scorpio.glb", true],
   ["/models/truck.glb", true],
+  ["/models/bike.glb", false],
+  ["/models/jeep.glb", false],
+  ["/models/fiat.glb", false],
+  ["/models/scorpio_n.glb", false],
+  ["/models/indian_market.glb", false],
+  ["/models/highway_attack.glb", false],
 ]);
 
 if (typeof window !== "undefined") {
