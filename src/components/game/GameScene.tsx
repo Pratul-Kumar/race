@@ -9,6 +9,7 @@ import { ProceduralCharacterMesh } from "@/components/game/ProceduralCharacterMe
 import { RivalManager } from "@/components/game/RivalManager";
 import { TrafficManager } from "@/components/game/TrafficManager";
 import { getCharacterById } from "@/game/characters/characterRoster";
+import { GAMEPLAY_CONFIG } from "@/game/config/gameplayConfig";
 import { GameSimulation } from "@/game/engine/GameSimulation";
 import { getEnvironmentById } from "@/game/environments/environmentConfigs";
 import { useGameStore } from "@/store/gameStore";
@@ -47,6 +48,8 @@ export function GameScene() {
   const simRef = useRef<GameSimulation | null>(null);
   const playerGroupRef = useRef<THREE.Group>(null);
   const [animState, setAnimState] = useState<AnimationState>("run");
+  const [kickSide, setKickSide] = useState<"left" | "right">("right");
+  const [landingSquash, setLandingSquash] = useState(0);
   const [leanAngle, setLeanAngle] = useState(0);
   const [shieldActive, setShieldActive] = useState(false);
   const [turboActive, setTurboActive] = useState(false);
@@ -77,7 +80,9 @@ export function GameScene() {
             missionProgress: sim.getMissionProgress(),
             missionTarget: sim.mission.targetValue,
             rank: sim.rank,
-            speedKmh: Math.round(sim.player.speed * 3.2),
+            speedKmh: Math.round(
+              sim.player.speed * GAMEPLAY_CONFIG.speed.kmhPerWorldUnit
+            ),
             shieldActive: sim.player.shieldActive,
             turboTimer: sim.player.turboTimer,
             countdown: Math.ceil(sim.countdownTimer / 0.5),
@@ -210,6 +215,16 @@ export function GameScene() {
     if (sim.player.animState !== animState) {
       setAnimState(sim.player.animState);
     }
+    if (sim.player.kickSide !== kickSide) {
+      setKickSide(sim.player.kickSide);
+    }
+    const nextSquash =
+      sim.player.landingTimer > 0
+        ? sim.player.landingTimer / GAMEPLAY_CONFIG.jump.landingSquashDuration
+        : 0;
+    if (Math.abs(nextSquash - landingSquash) > 0.05) {
+      setLandingSquash(nextSquash);
+    }
     if (Math.abs(sim.player.leanAngle - leanAngle) > 0.02) {
       setLeanAngle(sim.player.leanAngle);
     }
@@ -252,6 +267,8 @@ export function GameScene() {
         <ProceduralCharacterMesh
           character={character}
           animState={animState}
+          kickSide={kickSide}
+          landingSquash={landingSquash}
           leanAngle={leanAngle}
           shieldActive={shieldActive}
           turboActive={turboActive}

@@ -1,5 +1,6 @@
 import { memeAudio } from "@/game/audio/MemeAudioEngine";
 import { getCharacterById } from "@/game/characters/characterRoster";
+import { GAMEPLAY_CONFIG } from "@/game/config/gameplayConfig";
 import { getEnvironmentById } from "@/game/environments/environmentConfigs";
 import { BOSS_CHALLENGE_CONFIG, MISSIONS } from "@/game/missions/missionConfigs";
 import {
@@ -35,8 +36,8 @@ export const LANE_X: Record<LaneIndex, number> = {
   3: 4.5,
 };
 
-export const KICK_RANGE_Z = 6.2;
-export const KICK_RANGE_X = 3.0;
+export const KICK_RANGE_Z = GAMEPLAY_CONFIG.kick.rangeZ;
+export const KICK_RANGE_X = GAMEPLAY_CONFIG.kick.rangeX;
 
 const REACTION_TYPES: ReactionType[] = [
   "fly_back",
@@ -145,10 +146,12 @@ export interface PlayerSimState {
   isSliding: boolean;
   slideTimer: number;
   isKicking: boolean;
+  kickSide: "left" | "right";
   kickTimer: number;
   kickDuration: number;
   kickCooldownTimer: number;
   kickHitApplied: boolean;
+  landingTimer: number;
   hitTimer: number;
   invulnTimer: number;
   health: number;
@@ -226,13 +229,10 @@ export class GameSimulation {
       MISSIONS.find((m) => m.id === missionId) ?? MISSIONS[0];
     this.callbacks = callbacks;
 
-    const classSpeedBonus =
-      this.character.movementClass === "motorcycle"
-        ? 4
-        : this.character.movementClass === "vehicle"
-          ? 2.5
-          : 0;
-    const baseSpeed = 19 + this.character.stats.speed * 1.15 + classSpeedBonus;
+    const startKmh =
+      GAMEPLAY_CONFIG.speed.startKmh +
+      (this.character.stats.speed - 8) * 0.5;
+    const baseSpeed = startKmh / GAMEPLAY_CONFIG.speed.kmhPerWorldUnit;
     // 3 Vote Chori icons by default (4 for durable vehicle)
     const maxHealth = this.character.movementClass === "vehicle" ? 4 : 3;
 
@@ -250,10 +250,12 @@ export class GameSimulation {
       isSliding: false,
       slideTimer: 0,
       isKicking: false,
+      kickSide: "right",
       kickTimer: 0,
-      kickDuration: 0.36,
+      kickDuration: GAMEPLAY_CONFIG.kick.duration,
       kickCooldownTimer: 0,
       kickHitApplied: false,
+      landingTimer: 0,
       hitTimer: 0,
       invulnTimer: 0,
       health: maxHealth,
@@ -326,8 +328,11 @@ export class GameSimulation {
     if (!this.player.isJumping && this.player.y <= 0.02) {
       this.player.isJumping = true;
       this.player.isSliding = false;
+      this.player.landingTimer = 0;
       this.player.vy =
-        this.character.movementClass === "runner" ? 11.5 : 9.8;
+        this.character.movementClass === "runner"
+          ? GAMEPLAY_CONFIG.jump.runnerVelocity
+          : GAMEPLAY_CONFIG.jump.vehicleVelocity;
       this.player.animState = "jump";
       memeAudio.play("jump");
     }
@@ -338,7 +343,10 @@ export class GameSimulation {
       return;
     }
     if (this.player.isJumping) {
-      this.player.vy = Math.min(this.player.vy, -14);
+      this.player.vy = Math.min(
+        this.player.vy,
+        GAMEPLAY_CONFIG.jump.fastFallVelocity
+      );
       return;
     }
     if (!this.player.isSliding) {
@@ -346,6 +354,40 @@ export class GameSimulation {
       this.player.slideTimer = 0.55;
       this.player.animState = "slide";
     }
+  }
+
+  private detectTargetSide(): "left" | "right" {
+    if (this.boss.active && this.boss.health > 0) {
+      const dz = this.player.z - this.boss.z;
+      const dx = this.boss.x - this.player.x;
+      if (dz >= -1.5 && dz <= KICK_RANGE_Z + 2.0 && Math.abs(dx) <= KICK_RANGE_X + 0.5) {
+        if (dx < -0.1) return "left";
+        if (dx > 0.1) return "right";
+      }
+    }
+
+    let nearest: RivalEntity | null = null;
+    let bestDist = Infinity;
+    for (const r of this.rivals) {
+      if (!r.active || r.kicked) continue;
+      const dz = this.player.z - r.z;
+      const dx = Math.abs(this.player.x - r.x);
+      if (dz >= -1.5 && dz <= KICK_RANGE_Z + 2.0 && dx <= KICK_RANGE_X) {
+        const dist = Math.hypot(dx, dz);
+        if (dist < bestDist) {
+          bestDist = dist;
+          nearest = r;
+        }
+      }
+    }
+
+    if (nearest) {
+      const dx = nearest.x - this.player.x;
+      if (dx < -0.1) return "left";
+      if (dx > 0.1) return "right";
+    }
+
+    return this.player.kickSide === "left" ? "right" : "left";
   }
 
   public triggerKick(): boolean {
@@ -356,6 +398,7 @@ export class GameSimulation {
       return false;
     }
 
+    this.player.kickSide = this.detectTargetSide();
     this.player.isKicking = true;
     this.player.kickTimer = 0;
     this.player.kickHitApplied = false;
@@ -410,12 +453,25 @@ export class GameSimulation {
       this.player.turboTimer = Math.max(0, this.player.turboTimer - dt);
     }
 
-    const difficultyMultiplier =
-      1 + Math.min(0.65, this.elapsedTime / 90);
-    const turboMult = this.player.turboTimer > 0 ? 1.45 : 1.0;
-    const targetSpeed =
-      this.player.baseSpeed * difficultyMultiplier * turboMult;
-    this.player.speed += (targetSpeed - this.player.speed) * dt * 3;
+    // Gradual speed ramp from startKmh (60) capped at maxKmh (100)
+    const {
+      startKmh,
+      maxKmh,
+      rampSeconds,
+      turboBonusKmh,
+      kmhPerWorldUnit,
+      accelSmoothness,
+    } = GAMEPLAY_CONFIG.speed;
+    const rampProgress = Math.min(1, this.elapsedTime / rampSeconds);
+    const baseKmh =
+      startKmh +
+      (this.character.stats.speed - 8) * 0.5 +
+      (maxKmh - startKmh) * rampProgress;
+    const turboKmh = this.player.turboTimer > 0 ? turboBonusKmh : 0;
+    const cappedKmh = Math.min(maxKmh, baseKmh + turboKmh);
+    const targetSpeed = cappedKmh / kmhPerWorldUnit;
+    this.player.speed +=
+      (targetSpeed - this.player.speed) * Math.min(1, dt * accelSmoothness);
 
     // Move forward
     const dz = this.player.speed * dt;
@@ -429,21 +485,31 @@ export class GameSimulation {
       8 - Math.floor(this.kicks / 2 + this.distance / 180)
     );
 
-    // Smooth lane X interpolation + lean
+    // Smooth lane X interpolation + slight lean
     const targetX = LANE_X[this.player.lane];
-    const handlingFactor = 9 + this.character.stats.handling * 0.9;
+    const handlingFactor =
+      GAMEPLAY_CONFIG.lane.lerpSpeed +
+      (this.character.stats.handling - 7) * 0.35;
     const dx = targetX - this.player.x;
-    this.player.x += dx * Math.min(1, dt * handlingFactor);
-    this.player.leanAngle = Math.max(-0.48, Math.min(0.48, -dx * 0.16));
+    this.player.x += dx * (1 - Math.exp(-handlingFactor * dt));
+    const maxLean = GAMEPLAY_CONFIG.lane.maxLeanRad;
+    this.player.leanAngle = Math.max(
+      -maxLean,
+      Math.min(maxLean, -dx * GAMEPLAY_CONFIG.lane.leanSensitivity)
+    );
 
-    // Jump physics
+    // Weighty jump physics + soft landing squash
+    if (this.player.landingTimer > 0) {
+      this.player.landingTimer = Math.max(0, this.player.landingTimer - dt);
+    }
     if (this.player.isJumping) {
       this.player.y += this.player.vy * dt;
-      this.player.vy -= 28 * dt;
+      this.player.vy -= GAMEPLAY_CONFIG.jump.gravity * dt;
       if (this.player.y <= 0) {
         this.player.y = 0;
         this.player.vy = 0;
         this.player.isJumping = false;
+        this.player.landingTimer = GAMEPLAY_CONFIG.jump.landingSquashDuration;
       }
     }
 
@@ -464,7 +530,10 @@ export class GameSimulation {
     }
     if (this.player.isKicking) {
       this.player.kickTimer += dt;
-      if (!this.player.kickHitApplied && this.player.kickTimer >= 0.06) {
+      if (
+        !this.player.kickHitApplied &&
+        this.player.kickTimer >= GAMEPLAY_CONFIG.kick.hitWindowStart
+      ) {
         this.evaluateKickHit();
       }
       if (this.player.kickTimer >= this.player.kickDuration) {
@@ -538,26 +607,38 @@ export class GameSimulation {
   }
 
   private evaluateKickHit(): void {
+    const tol = GAMEPLAY_CONFIG.kick.sameLaneToleranceX;
+
     // 1. Check Boss hit first
     if (this.boss.active && this.boss.health > 0) {
       const dz = this.player.z - this.boss.z;
-      const dx = Math.abs(this.player.x - this.boss.x);
-      if (dz >= -1.5 && dz <= KICK_RANGE_Z + 1.5 && dx <= KICK_RANGE_X + 0.5) {
+      const dxSigned = this.boss.x - this.player.x;
+      const sideOk =
+        this.player.kickSide === "left" ? dxSigned <= tol : dxSigned >= -tol;
+      if (
+        sideOk &&
+        dz >= -1.5 &&
+        dz <= KICK_RANGE_Z + 1.5 &&
+        Math.abs(dxSigned) <= KICK_RANGE_X + 0.5
+      ) {
         this.player.kickHitApplied = true;
         this.applyBossHit();
         return;
       }
     }
 
-    // 2. Check Rivals in range
+    // 2. Check Rivals in range matching kickSide
     let hitRival: RivalEntity | null = null;
     let bestDist = Infinity;
 
     for (const r of this.rivals) {
       if (!r.active || r.kicked) continue;
       const dz = this.player.z - r.z;
-      const dx = Math.abs(this.player.x - r.x);
-      if (dz >= -1.5 && dz <= KICK_RANGE_Z && dx <= KICK_RANGE_X) {
+      const dxSigned = r.x - this.player.x;
+      const dx = Math.abs(dxSigned);
+      const sideOk =
+        this.player.kickSide === "left" ? dxSigned <= tol : dxSigned >= -tol;
+      if (sideOk && dz >= -1.5 && dz <= KICK_RANGE_Z && dx <= KICK_RANGE_X) {
         const dist = Math.hypot(dx, dz);
         if (dist < bestDist) {
           bestDist = dist;
@@ -578,11 +659,13 @@ export class GameSimulation {
     rival.countered = isCounter;
     rival.isTelegraphing = false;
     rival.reactionTimer = 0;
+    rival.hasBounced = false;
+    rival.opacity = 1;
     rival.comicBubble = isCounter ? "@#!?" : "OUCH!";
     rival.reactionType =
       REACTION_TYPES[Math.floor(Math.random() * REACTION_TYPES.length)];
 
-    const sideDir = rival.x >= this.player.x ? 1 : -1;
+    const sideDir = this.player.kickSide === "left" ? -1 : 1;
     const powerMult = isCounter ? 1.45 : 1.0;
     rival.vx =
       sideDir * (12 + this.character.stats.kickPower * 0.85) * powerMult;
@@ -753,16 +836,39 @@ export class GameSimulation {
       if (!r.active) continue;
 
       if (r.kicked) {
+        const {
+          gravity,
+          bounceRestitution,
+          bounceFriction,
+          totalDuration,
+          fadeDuration,
+        } = GAMEPLAY_CONFIG.rivalKnockback;
         r.reactionTimer += dt;
         r.x += r.vx * dt;
         r.y += r.vy * dt;
-        r.vy -= 24 * dt;
+        r.vy -= gravity * dt;
         r.z += r.vz * dt;
         if (r.y < 0) {
           r.y = 0;
-          r.vy = Math.abs(r.vy) * 0.4;
+          if (!r.hasBounced) {
+            r.hasBounced = true;
+            r.vy = Math.max(2.6, Math.abs(r.vy) * bounceRestitution);
+            r.vx *= bounceFriction;
+            r.vz *= bounceFriction;
+          } else {
+            r.vy = 0;
+            r.vx *= 0.9;
+            r.vz *= 0.9;
+          }
         }
-        if (r.reactionTimer > 1.35) {
+        const fadeStart = totalDuration - fadeDuration;
+        if (r.reactionTimer > fadeStart) {
+          r.opacity = Math.max(
+            0,
+            1 - (r.reactionTimer - fadeStart) / fadeDuration
+          );
+        }
+        if (r.reactionTimer >= totalDuration) {
           r.active = false;
         }
       } else {
@@ -981,6 +1087,8 @@ export class GameSimulation {
       vz: 0,
       rotSpin: 0,
       isBoss: false,
+      opacity: 1,
+      hasBounced: false,
     });
 
     this.rivalSpawnCursor -= 16 + Math.random() * 9;

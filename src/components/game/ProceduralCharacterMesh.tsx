@@ -15,6 +15,9 @@ interface ProceduralCharacterMeshProps {
   shieldActive?: boolean;
   turboActive?: boolean;
   freezeKickAt?: number;
+  kickSide?: "left" | "right";
+  landingSquash?: number;
+  opacity?: number;
 }
 
 function createKurtaTexture(baseHex: string, accentHex: string): THREE.CanvasTexture {
@@ -118,6 +121,9 @@ export function ProceduralCharacterMesh({
   shieldActive = false,
   turboActive = false,
   freezeKickAt,
+  kickSide = "right",
+  landingSquash = 0,
+  opacity = 1,
 }: ProceduralCharacterMeshProps) {
   const rootRef = useRef<THREE.Group>(null);
   const pelvisRef = useRef<THREE.Group>(null);
@@ -351,13 +357,19 @@ export function ProceduralCharacterMesh({
 
     root.rotation.z = THREE.MathUtils.lerp(root.rotation.z, leanAngle, dt * 12);
 
-    if (turboActive && puff1Ref.current && puff2Ref.current) {
-      const p1 = (t * 6) % 1;
-      const p2 = (t * 6 + 0.5) % 1;
-      puff1Ref.current.position.set(-0.22, 0.25 + p1 * 0.4, 0.8 + p1 * 1.6);
-      puff1Ref.current.scale.setScalar(1 - p1 * 0.7);
-      puff2Ref.current.position.set(0.22, 0.25 + p2 * 0.4, 0.8 + p2 * 1.6);
-      puff2Ref.current.scale.setScalar(1 - p2 * 0.7);
+    if (turboActive) {
+      const refs = [puff1Ref.current, puff2Ref.current];
+      refs.forEach((puff, idx) => {
+        if (!puff) return;
+        const phase = (t * 4.5 + idx * 0.5) % 1;
+        const side = idx === 0 ? -0.18 : 0.18;
+        puff.position.set(side, 0.14 + phase * 0.28, 0.75 + phase * 1.45);
+        puff.scale.set(0.65 + phase * 0.9, 0.38 + phase * 0.45, 0.65 + phase * 0.9);
+        const mat = puff.material as THREE.MeshBasicMaterial | undefined;
+        if (mat) {
+          mat.opacity = Math.max(0, (1 - phase) * 0.34);
+        }
+      });
     }
 
     if (typeof freezeKickAt === "number") {
@@ -389,8 +401,18 @@ export function ProceduralCharacterMesh({
     let rShZ = 0.16;
     let rElX = -0.22;
 
+    if (opacity < 1) {
+      root.traverse((obj) => {
+        if (obj instanceof THREE.Mesh && obj.material) {
+          const mat = obj.material as THREE.MeshStandardMaterial;
+          if (!mat.transparent) mat.transparent = true;
+          mat.opacity = Math.max(0, opacity);
+        }
+      });
+    }
+
     let lHipX = 0;
-    const lHipZ = 0;
+    let lHipZ = 0;
     let lKneeX = 0.06;
     let lAnkX = 0;
     let rHipX = 0;
@@ -430,49 +452,80 @@ export function ProceduralCharacterMesh({
 
       case "kick": {
         const p = kickProgressRef.current;
+        const dir = kickSide === "left" ? -1 : 1;
         if (p < 0.22) {
           const k = p / 0.22;
           pelvisY = 0.96;
           upperRotX = 0.2 * k;
-          upperRotY = -0.45 * k;
-          upperRotZ = -0.14 * k;
-          rHipX = 0.55 * k;
-          rKneeX = 1.35 * k;
-          lShX = -0.8 * k;
+          upperRotY = -0.45 * dir * k;
+          upperRotZ = -0.14 * dir * k;
+          if (kickSide === "left") {
+            lHipX = 0.55 * k;
+            lKneeX = 1.35 * k;
+            rShX = -0.8 * k;
+            lShX = 0.7 * k;
+          } else {
+            rHipX = 0.55 * k;
+            rKneeX = 1.35 * k;
+            lShX = -0.8 * k;
+            rShX = 0.7 * k;
+          }
           lElX = -1.1;
-          rShX = 0.7 * k;
           rElX = -1.2;
         } else if (p < 0.68) {
-          // Strong body lean, wide arm swing, and extended high kick
+          // Strong body lean, wide arm swing, and extended high kick on target side
           pelvisY = 1.04;
           upperRotX = -0.24;
-          upperRotY = 0.32;
-          upperRotZ = 0.32;
+          upperRotY = 0.32 * dir;
+          upperRotZ = 0.32 * dir;
           skirtRotX = -0.18;
-          skirtRotZ = 0.24;
-          headRotY = -0.25;
-          lShX = 1.05;
-          lShZ = -0.52;
-          lElX = -0.9;
-          rShX = -1.35;
-          rShZ = 0.52;
-          rElX = -0.55;
-          lHipX = 0.22;
-          lKneeX = 0.18;
-          rHipX = -0.88;
-          rHipZ = 1.18; // High & wide side-kick clearly visible from behind!
-          rKneeX = 0.08;
-          rAnkX = 0.3;
+          skirtRotZ = 0.24 * dir;
+          headRotY = -0.25 * dir;
+          if (kickSide === "left") {
+            rShX = 1.05;
+            rShZ = 0.52;
+            rElX = -0.9;
+            lShX = -1.35;
+            lShZ = -0.52;
+            lElX = -0.55;
+            rHipX = 0.22;
+            rKneeX = 0.18;
+            lHipX = -0.88;
+            lHipZ = -1.18;
+            lKneeX = 0.08;
+            lAnkX = 0.3;
+          } else {
+            lShX = 1.05;
+            lShZ = -0.52;
+            lElX = -0.9;
+            rShX = -1.35;
+            rShZ = 0.52;
+            rElX = -0.55;
+            lHipX = 0.22;
+            lKneeX = 0.18;
+            rHipX = -0.88;
+            rHipZ = 1.18;
+            rKneeX = 0.08;
+            rAnkX = 0.3;
+          }
         } else {
           const k = (p - 0.68) / 0.32;
           pelvisY = THREE.MathUtils.lerp(1.04, 0.98, k);
           upperRotX = THREE.MathUtils.lerp(-0.24, 0.14, k);
-          upperRotZ = THREE.MathUtils.lerp(0.32, 0, k);
-          rHipX = THREE.MathUtils.lerp(-0.88, 0.1, k);
-          rHipZ = THREE.MathUtils.lerp(1.18, 0, k);
-          rKneeX = THREE.MathUtils.lerp(0.08, 0.45, k);
-          lShX = THREE.MathUtils.lerp(1.05, 0, k);
-          rShX = THREE.MathUtils.lerp(-1.35, 0, k);
+          upperRotZ = THREE.MathUtils.lerp(0.32 * dir, 0, k);
+          if (kickSide === "left") {
+            lHipX = THREE.MathUtils.lerp(-0.88, 0.1, k);
+            lHipZ = THREE.MathUtils.lerp(-1.18, 0, k);
+            lKneeX = THREE.MathUtils.lerp(0.08, 0.45, k);
+            rShX = THREE.MathUtils.lerp(1.05, 0, k);
+            lShX = THREE.MathUtils.lerp(-1.35, 0, k);
+          } else {
+            rHipX = THREE.MathUtils.lerp(-0.88, 0.1, k);
+            rHipZ = THREE.MathUtils.lerp(1.18, 0, k);
+            rKneeX = THREE.MathUtils.lerp(0.08, 0.45, k);
+            lShX = THREE.MathUtils.lerp(1.05, 0, k);
+            rShX = THREE.MathUtils.lerp(-1.35, 0, k);
+          }
         }
         break;
       }
@@ -552,6 +605,13 @@ export function ProceduralCharacterMesh({
         headRotY = Math.sin(t * 1.4) * 0.08;
         break;
       }
+    }
+
+    if (landingSquash > 0 && animState === "run") {
+      pelvisY -= landingSquash * 0.14;
+      lKneeX += landingSquash * 0.55;
+      rKneeX += landingSquash * 0.55;
+      upperRotX += landingSquash * 0.15;
     }
 
     const rate =
@@ -720,8 +780,10 @@ export function ProceduralCharacterMesh({
               <meshStandardMaterial color="#f8fafc" roughness={0.8} />
             </mesh>
 
-            {/* Thin Fading Foot Trail during Kick (Right Foot) */}
-            {!isLeft && animState === "kick" && (
+            {/* Thin Fading Foot Trail during Kick (Active Kicking Foot) */}
+            {animState === "kick" &&
+              ((isLeft && kickSide === "left") ||
+                (!isLeft && kickSide === "right")) && (
               <group position={[0, -0.03, 0.16]}>
                 <mesh position={[0, 0, 0.08]} rotation={[Math.PI / 2, 0, 0]}>
                   <capsuleGeometry args={[0.028, 0.26, 6, 10]} />
@@ -759,16 +821,16 @@ export function ProceduralCharacterMesh({
         </mesh>
       )}
 
-      {/* Chai Turbo Dust-Puff Trail */}
+      {/* Soft Fading Dust-Puff Trail */}
       {turboActive && (
         <group>
-          <mesh ref={puff1Ref} position={[-0.22, 0.3, 0.9]}>
-            <sphereGeometry args={[0.3, 10, 10]} />
-            <meshStandardMaterial color="#fde68a" transparent opacity={0.75} />
-          </mesh>
-          <mesh ref={puff2Ref} position={[0.22, 0.3, 1.3]}>
+          <mesh ref={puff1Ref} position={[-0.18, 0.14, 0.85]} scale={[0.8, 0.45, 0.8]}>
             <sphereGeometry args={[0.26, 10, 10]} />
-            <meshStandardMaterial color="#f97316" transparent opacity={0.7} />
+            <meshBasicMaterial color="#fef3c7" transparent opacity={0.3} depthWrite={false} />
+          </mesh>
+          <mesh ref={puff2Ref} position={[0.18, 0.16, 1.25]} scale={[0.9, 0.48, 0.9]}>
+            <sphereGeometry args={[0.24, 10, 10]} />
+            <meshBasicMaterial color="#f5ebe0" transparent opacity={0.25} depthWrite={false} />
           </mesh>
         </group>
       )}

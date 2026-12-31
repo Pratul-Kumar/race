@@ -92,6 +92,8 @@ describe("GameSimulation Core Gameplay", () => {
         vz: 0,
         rotSpin: 0,
         isBoss: false,
+        opacity: 1,
+        hasBounced: false,
       },
     ];
 
@@ -134,6 +136,8 @@ describe("GameSimulation Core Gameplay", () => {
         vz: 0,
         rotSpin: 0,
         isBoss: false,
+        opacity: 1,
+        hasBounced: false,
       },
     ];
 
@@ -244,6 +248,7 @@ describe("GameSimulation Core Gameplay", () => {
     sim.traffic = [];
     for (let i = 0; i < 900; i++) {
       sim.traffic = [];
+      sim.rivals = [];
       sim.update(0.05);
       if (sim.finished) break;
     }
@@ -288,6 +293,8 @@ describe("GameSimulation Core Gameplay", () => {
           vz: 0,
           rotSpin: 0,
           isBoss: false,
+          opacity: 1,
+          hasBounced: false,
         },
       ];
       sim.triggerKick();
@@ -322,4 +329,140 @@ describe("GameSimulation Core Gameplay", () => {
     expect(bossDefeated).toBe(true);
     expect(sim.boss.health).toBe(0);
   });
+
+  it("kicks left with left leg/knockback when target is on the left, and right when on the right", () => {
+    const sim = new GameSimulation("modi", "mumbai", "endless", "m1_kick_5", {
+      skipCountdown: true,
+    });
+    sim.traffic = [];
+
+    // 1. Target NPC on the LEFT
+    sim.rivals = [
+      {
+        id: 3001,
+        active: true,
+        characterId: "rahul",
+        name: "RaGa",
+        lane: 0,
+        x: sim.player.x - 1.8,
+        y: 0,
+        z: sim.player.z - 2.5,
+        speed: 10,
+        kicked: false,
+        countered: false,
+        isTelegraphing: false,
+        telegraphTimer: 0,
+        telegraphCooldown: 0,
+        comicBubble: "",
+        reactionType: "fly_back",
+        reactionTimer: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        rotSpin: 0,
+        isBoss: false,
+        opacity: 1,
+        hasBounced: false,
+      },
+    ];
+
+    expect(sim.triggerKick()).toBe(true);
+    expect(sim.player.kickSide).toBe("left");
+    expect(sim.rivals[0].kicked).toBe(true);
+    expect(sim.rivals[0].vx).toBeLessThan(0);
+    expect(sim.rivals[0].rotSpin).toBeLessThan(0);
+
+    // Step through arc: should bounce once and then fade out
+    let sawBounce = false;
+    let sawFade = false;
+    for (let i = 0; i < 30; i++) {
+      sim.update(0.05);
+      const r = sim.rivals.find((x) => x.id === 3001);
+      if (r) {
+        if (r.hasBounced) sawBounce = true;
+        if (r.opacity < 1) sawFade = true;
+      }
+    }
+    expect(sawBounce).toBe(true);
+    expect(sawFade).toBe(true);
+
+    // 2. Target NPC on the RIGHT
+    sim.player.kickCooldownTimer = 0;
+    sim.player.isKicking = false;
+    sim.rivals = [
+      {
+        id: 3002,
+        active: true,
+        characterId: "rahul",
+        name: "RaGa",
+        lane: 2,
+        x: sim.player.x + 1.8,
+        y: 0,
+        z: sim.player.z - 2.5,
+        speed: 10,
+        kicked: false,
+        countered: false,
+        isTelegraphing: false,
+        telegraphTimer: 0,
+        telegraphCooldown: 0,
+        comicBubble: "",
+        reactionType: "fly_back",
+        reactionTimer: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        rotSpin: 0,
+        isBoss: false,
+        opacity: 1,
+        hasBounced: false,
+      },
+    ];
+
+    expect(sim.triggerKick()).toBe(true);
+    expect(sim.player.kickSide).toBe("right");
+    expect(sim.rivals[0].kicked).toBe(true);
+    expect(sim.rivals[0].vx).toBeGreaterThan(0);
+    expect(sim.rivals[0].rotSpin).toBeGreaterThan(0);
+  });
+
+  it("starts near 60 km/h, ramps gradually, and caps at 100 km/h", () => {
+    const sim = new GameSimulation("modi", "mumbai", "endless", "m1_kick_5", {
+      skipCountdown: true,
+    });
+    const startKmh = sim.player.speed * 3.2;
+    expect(startKmh).toBeGreaterThanOrEqual(58);
+    expect(startKmh).toBeLessThanOrEqual(62);
+
+    // Ramp for 150 seconds with turbo active -> must still cap at 100 km/h
+    sim.player.turboTimer = 5;
+    for (let i = 0; i < 3000; i++) {
+      sim.traffic = [];
+      sim.rivals = [];
+      sim.update(0.05);
+    }
+    const maxKmh = sim.player.speed * 3.2;
+    expect(maxKmh).toBeGreaterThan(95);
+    expect(maxKmh).toBeLessThanOrEqual(100.1);
+  });
+
+  it("produces weighty jump with soft landing squash and slight lane lean", () => {
+    const sim = new GameSimulation("modi", "mumbai", "endless", "m1_kick_5", {
+      skipCountdown: true,
+    });
+    sim.traffic = [];
+    sim.moveRight();
+    sim.update(0.03);
+    expect(Math.abs(sim.player.leanAngle)).toBeGreaterThan(0);
+    expect(Math.abs(sim.player.leanAngle)).toBeLessThanOrEqual(0.22);
+
+    sim.jump();
+    expect(sim.player.isJumping).toBe(true);
+    for (let i = 0; i < 30; i++) {
+      sim.update(0.03);
+      if (!sim.player.isJumping) break;
+    }
+    expect(sim.player.isJumping).toBe(false);
+    expect(sim.player.landingTimer).toBeGreaterThan(0);
+  });
 });
+

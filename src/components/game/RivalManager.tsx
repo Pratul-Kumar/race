@@ -26,6 +26,7 @@ function RivalUnit({ rival }: { rival: RivalEntity }) {
           character={cfg}
           animState={rival.kicked ? "fall" : rival.isTelegraphing ? "kick" : "run"}
           scale={0.95}
+          opacity={rival.kicked ? rival.opacity : 1}
         />
       </group>
 

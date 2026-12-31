@@ -246,6 +246,8 @@ export interface RivalEntity {
   vz: number;
   rotSpin: number;
   isBoss: boolean;
+  opacity: number;
+  hasBounced: boolean;
 }
 
 export interface CollectibleEntity {

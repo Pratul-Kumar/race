@@ -79,7 +79,10 @@ function createFootpathTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createLitBuildingTexture(baseHex: string): THREE.CanvasTexture {
+function createLitBuildingTexture(
+  baseHex: string,
+  variant: 0 | 1 | 2 | 3 = 0
+): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 128;
   canvas.height = 256;
@@ -87,11 +90,32 @@ function createLitBuildingTexture(baseHex: string): THREE.CanvasTexture {
   if (ctx) {
     ctx.fillStyle = baseHex;
     ctx.fillRect(0, 0, 128, 256);
-    for (let y = 18; y < 235; y += 26) {
-      for (let x = 14; x < 114; x += 24) {
-        const lit = ((x + y) * 7) % 5 !== 0;
-        ctx.fillStyle = lit ? "#fde047" : "#1e293b";
-        ctx.fillRect(x, y, 14, 16);
+
+    // Subtle horizontal floor bands
+    ctx.fillStyle = "rgba(15, 23, 42, 0.12)";
+    for (let y = 12; y < 245; y += 28) {
+      ctx.fillRect(0, y, 128, 3);
+    }
+
+    const winW = variant === 1 ? 20 : variant === 2 ? 12 : 15;
+    const winH = variant === 1 ? 14 : variant === 2 ? 20 : 16;
+    const stepX = variant === 1 ? 30 : 24;
+    const stepY = variant === 2 ? 30 : 26;
+
+    for (let y = 18; y < 235; y += stepY) {
+      for (let x = 12; x < 112; x += stepX) {
+        const seed = (x * 13 + y * 7 + variant * 19) % 7;
+        const lit = seed !== 0 && seed !== 3;
+        // Window frame
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(x - 1, y - 1, winW + 2, winH + 2);
+        // Window glass
+        ctx.fillStyle = lit
+          ? seed % 2 === 0
+            ? "#fde047"
+            : "#fef08a"
+          : "#1e293b";
+        ctx.fillRect(x, y, winW, winH);
       }
     }
   }
@@ -291,11 +315,15 @@ function SunsetSkyDome({
 interface SceneryTextures {
   houseTex1: THREE.CanvasTexture | null;
   houseTex2: THREE.CanvasTexture | null;
+  houseTex3: THREE.CanvasTexture | null;
+  houseTex4: THREE.CanvasTexture | null;
   shopSign1: THREE.CanvasTexture | null;
   shopSign2: THREE.CanvasTexture | null;
   billboard1: THREE.CanvasTexture | null;
   billboard2: THREE.CanvasTexture | null;
 }
+
+const BUILDING_TINTS = ["#ffffff", "#fde68a", "#fed7aa", "#bbf7d0", "#bae6fd", "#fecdd3"];
 
 function RoadsideScenery({
   segIdx,
@@ -305,12 +333,23 @@ function RoadsideScenery({
   textures: SceneryTextures;
 }) {
   const billboardTex = segIdx % 2 === 0 ? textures.billboard1 : textures.billboard2;
+  const houseTexList = [
+    textures.houseTex1,
+    textures.houseTex2,
+    textures.houseTex3,
+    textures.houseTex4,
+  ];
+
+  const buildingSpecs = [
+    { x: 17.5, z: -10, w: 5.8, d: 7.2, baseH: 7.6 },
+    { x: 17.5, z: 4, w: 6.2, d: 6.8, baseH: 9.8 },
+    { x: 23.5, z: -3, w: 5.5, d: 8.4, baseH: 6.2 },
+  ];
 
   return (
     <group>
       {([-1, 1] as const).map((side) => {
         const s = side;
-        const houseTex = (segIdx + (s === 1 ? 1 : 0)) % 2 === 0 ? textures.houseTex1 : textures.houseTex2;
         const signTex = (segIdx + (s === 1 ? 1 : 0)) % 2 === 0 ? textures.shopSign1 : textures.shopSign2;
         const awningColor = s === -1 ? "#dc2626" : "#2563eb";
         const awningColor2 = s === -1 ? "#ea580c" : "#16a34a";
@@ -351,40 +390,121 @@ function RoadsideScenery({
               </mesh>
             </group>
 
-            {/* MULTI-STORY INDIAN HOUSES WITH LIT WINDOWS */}
-            <mesh position={[s * 17.5, 4.2, -10]} castShadow receiveShadow>
-              <boxGeometry args={[5.8, 8.4, 7.2]} />
-              <meshStandardMaterial map={houseTex} roughness={0.85} />
-            </mesh>
-            <mesh position={[s * 17.5, 4.8, 4]} castShadow receiveShadow>
-              <boxGeometry args={[6.2, 9.6, 6.8]} />
-              <meshStandardMaterial map={houseTex} roughness={0.85} />
-            </mesh>
-            <mesh position={[s * 23.5, 3.4, -3]} castShadow receiveShadow>
-              <boxGeometry args={[5.5, 6.8, 8.4]} />
-              <meshStandardMaterial map={houseTex} roughness={0.85} />
-            </mesh>
+            {/* VARIED MULTI-STORY INDIAN BUILDINGS WITH ROOFTOPS & WINDOWS */}
+            {buildingSpecs.map((b, bIdx) => {
+              const seed = segIdx * 7 + bIdx * 3 + (s === 1 ? 5 : 0);
+              const h = b.baseH + ((seed * 1.3) % 3.6);
+              const tex = houseTexList[seed % houseTexList.length];
+              const tint = BUILDING_TINTS[seed % BUILDING_TINTS.length];
+              const roofStyle = seed % 3;
 
-            {/* LEAFY TREE & PALM TREE */}
+              return (
+                <group key={bIdx} position={[s * b.x, 0, b.z]}>
+                  <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
+                    <boxGeometry args={[b.w, h, b.d]} />
+                    <meshStandardMaterial map={tex} color={tint} roughness={0.85} />
+                  </mesh>
+                  {roofStyle === 0 && (
+                    <>
+                      {/* Parapet + Overhead Water Tank */}
+                      <mesh position={[0, h + 0.22, 0]}>
+                        <boxGeometry args={[b.w + 0.2, 0.44, b.d + 0.2]} />
+                        <meshStandardMaterial color="#475569" roughness={0.85} />
+                      </mesh>
+                      <mesh position={[s * 0.8, h + 1.05, 0.6]}>
+                        <cylinderGeometry args={[0.68, 0.68, 1.25, 12]} />
+                        <meshStandardMaterial color="#0f172a" roughness={0.6} />
+                      </mesh>
+                    </>
+                  )}
+                  {roofStyle === 1 && (
+                    <>
+                      {/* Stepped Penthouse + Antenna */}
+                      <mesh position={[0, h + 0.7, 0]}>
+                        <boxGeometry args={[b.w * 0.55, 1.4, b.d * 0.52]} />
+                        <meshStandardMaterial color="#e2e8f0" roughness={0.8} />
+                      </mesh>
+                      <mesh position={[0, h + 2.1, 0]}>
+                        <cylinderGeometry args={[0.04, 0.06, 1.6, 6]} />
+                        <meshStandardMaterial color="#64748b" metalness={0.5} />
+                      </mesh>
+                    </>
+                  )}
+                  {roofStyle === 2 && (
+                    <>
+                      {/* Sloped Terracotta Roof Cap + AC Unit */}
+                      <mesh position={[0, h + 0.65, 0]} rotation={[0, Math.PI / 4, 0]}>
+                        <coneGeometry args={[b.w * 0.68, 1.3, 4]} />
+                        <meshStandardMaterial color="#b45309" roughness={0.75} />
+                      </mesh>
+                      <mesh position={[-s * (b.w * 0.35), h - 1.2, 0]}>
+                        <boxGeometry args={[0.55, 0.45, 0.8]} />
+                        <meshStandardMaterial color="#f1f5f9" roughness={0.5} />
+                      </mesh>
+                    </>
+                  )}
+                </group>
+              );
+            })}
+
+            {/* LEAFY TREE WITH LAYERED LEAF CLUSTERS */}
             <group position={[s * 9.5, 0, -3]}>
               <mesh position={[0, 1.3, 0]} castShadow>
-                <cylinderGeometry args={[0.18, 0.26, 2.6, 8]} />
+                <cylinderGeometry args={[0.18, 0.28, 2.6, 8]} />
                 <meshStandardMaterial color="#78350f" />
               </mesh>
-              <mesh position={[0, 3.1, 0]} castShadow>
-                <sphereGeometry args={[1.35, 10, 10]} />
+              <mesh position={[-0.3, 2.2, 0.2]} rotation={[0.3, 0, 0.45]}>
+                <cylinderGeometry args={[0.07, 0.11, 0.9, 6]} />
+                <meshStandardMaterial color="#78350f" />
+              </mesh>
+              <mesh position={[0, 2.95, 0]} castShadow>
+                <dodecahedronGeometry args={[1.05, 1]} />
+                <meshStandardMaterial color="#166534" roughness={0.85} />
+              </mesh>
+              <mesh position={[-0.55, 3.25, 0.35]} castShadow>
+                <dodecahedronGeometry args={[0.78, 1]} />
                 <meshStandardMaterial color="#15803d" roughness={0.85} />
               </mesh>
+              <mesh position={[0.58, 3.15, -0.32]} castShadow>
+                <dodecahedronGeometry args={[0.82, 1]} />
+                <meshStandardMaterial color="#15803d" roughness={0.85} />
+              </mesh>
+              <mesh position={[0.12, 3.85, 0.15]} castShadow>
+                <dodecahedronGeometry args={[0.74, 1]} />
+                <meshStandardMaterial color="#22c55e" roughness={0.8} />
+              </mesh>
+              <mesh position={[-0.25, 3.55, -0.45]} castShadow>
+                <dodecahedronGeometry args={[0.66, 1]} />
+                <meshStandardMaterial color="#16a34a" roughness={0.82} />
+              </mesh>
             </group>
+
+            {/* PALM TREE WITH LAYERED FROND CLUSTERS */}
             <group position={[s * 9.6, 0, 13]}>
               <mesh position={[0, 2.2, 0]} rotation={[0, 0, -s * 0.08]} castShadow>
                 <cylinderGeometry args={[0.12, 0.22, 4.4, 8]} />
                 <meshStandardMaterial color="#92400e" />
               </mesh>
-              <mesh position={[s * 0.2, 4.4, 0]} castShadow>
-                <coneGeometry args={[1.5, 0.9, 7]} />
-                <meshStandardMaterial color="#16a34a" roughness={0.8} />
-              </mesh>
+              <group position={[s * 0.18, 4.35, 0]}>
+                {[0, 1, 2, 3, 4, 5].map((fIdx) => {
+                  const ang = (fIdx / 6) * Math.PI * 2;
+                  return (
+                    <group key={fIdx} rotation={[0, ang, 0]}>
+                      <mesh position={[0.65, 0.15, 0]} rotation={[0, 0, -0.38]} castShadow>
+                        <boxGeometry args={[1.45, 0.08, 0.42]} />
+                        <meshStandardMaterial
+                          color={fIdx % 2 === 0 ? "#16a34a" : "#15803d"}
+                          roughness={0.8}
+                        />
+                      </mesh>
+                    </group>
+                  );
+                })}
+                <mesh position={[0, 0.25, 0]}>
+                  <dodecahedronGeometry args={[0.35, 0]} />
+                  <meshStandardMaterial color="#22c55e" roughness={0.8} />
+                </mesh>
+              </group>
             </group>
 
             {/* PEOPLE AT STALLS (Legs, Arms, Torso, Head, Varied Clothes) */}
@@ -467,6 +587,8 @@ export function Highway({ simRef, environment }: HighwayProps) {
         sceneryTextures: {
           houseTex1: null,
           houseTex2: null,
+          houseTex3: null,
+          houseTex4: null,
           shopSign1: null,
           shopSign2: null,
           billboard1: null,
@@ -478,8 +600,10 @@ export function Highway({ simRef, environment }: HighwayProps) {
       asphaltTex: createAsphaltTexture(),
       footpathTex: createFootpathTexture(),
       sceneryTextures: {
-        houseTex1: createLitBuildingTexture("#cbd5e1"),
-        houseTex2: createLitBuildingTexture("#fde68a"),
+        houseTex1: createLitBuildingTexture("#cbd5e1", 0),
+        houseTex2: createLitBuildingTexture("#fde68a", 1),
+        houseTex3: createLitBuildingTexture("#fed7aa", 2),
+        houseTex4: createLitBuildingTexture("#d1fae5", 3),
         shopSign1: createSignTexture("CHAI PE CHARCHA", "KADAK MASALA CHAI", "#ea580c", "#fef08a"),
         shopSign2: createSignTexture("SHARMA SWEETS", "GARAM JALEBI & SAMOSA", "#7c3aed", "#fde047"),
         billboard1: createSignTexture("VOTE FOR LAAT!", "SUPERFAST HIGHWAY", "#dc2626", "#fde047"),

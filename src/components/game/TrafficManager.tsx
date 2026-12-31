@@ -192,57 +192,158 @@ function TruckMesh({
 
   return (
     <group>
+      {/* Chassis Frame & Bumpers */}
+      <mesh position={[0, 0.42, 0.1]} castShadow>
+        <boxGeometry args={[1.88, 0.22, 5.75]} />
+        <meshStandardMaterial color="#1e293b" roughness={0.8} />
+      </mesh>
+      <mesh position={[0, 0.36, -2.82]}>
+        <boxGeometry args={[1.96, 0.22, 0.14]} />
+        <meshStandardMaterial color="#334155" metalness={0.5} roughness={0.4} />
+      </mesh>
+
       {/* Front Cab */}
-      <mesh position={[0, 1.05, -2.0]} castShadow>
-        <boxGeometry args={[1.9, 1.45, 1.5]} />
+      <mesh position={[0, 1.12, -2.02]} castShadow>
+        <boxGeometry args={[1.9, 1.4, 1.52]} />
         <meshStandardMaterial color={cabColor} roughness={0.4} />
       </mesh>
-      {/* Cab Windshield */}
-      <mesh position={[0, 1.32, -2.76]}>
+      {/* Cab Roof Cap */}
+      <mesh position={[0, 1.88, -1.98]} castShadow>
+        <boxGeometry args={[1.82, 0.14, 1.42]} />
+        <meshStandardMaterial color={cabColor} roughness={0.45} />
+      </mesh>
+      {/* Cab Windshield & Side Windows */}
+      <mesh position={[0, 1.38, -2.79]}>
         <boxGeometry args={[1.64, 0.56, 0.05]} />
         <meshStandardMaterial color="#bae6fd" roughness={0.15} metalness={0.3} />
       </mesh>
-      {/* Cargo Box */}
-      <mesh position={[0, 1.45, 0.8]} castShadow>
-        <boxGeometry args={[2.05, 2.0, 4.1]} />
-        <meshStandardMaterial color={boxColor} roughness={0.5} />
+      <mesh position={[0, 1.38, -1.92]}>
+        <boxGeometry args={[1.93, 0.48, 0.85]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.2} metalness={0.35} />
       </mesh>
-      {/* Decorative Indian Truck Side Trim */}
-      <mesh position={[0, 0.9, 0.8]}>
-        <boxGeometry args={[2.08, 0.22, 4.05]} />
-        <meshStandardMaterial color="#facc15" />
+      {/* Front Grille */}
+      <mesh position={[0, 0.78, -2.79]}>
+        <boxGeometry args={[1.25, 0.36, 0.05]} />
+        <meshStandardMaterial color="#1e293b" metalness={0.5} roughness={0.4} />
       </mesh>
-      {/* DJ Speakers or Rear Cargo Doors */}
+      {/* Front Headlights & Amber Roof Marker Lights */}
+      <mesh position={[-0.72, 0.68, -2.79]}>
+        <boxGeometry args={[0.28, 0.16, 0.05]} />
+        <meshStandardMaterial color="#fef08a" emissive="#fde047" emissiveIntensity={1.0} />
+      </mesh>
+      <mesh position={[0.72, 0.68, -2.79]}>
+        <boxGeometry args={[0.28, 0.16, 0.05]} />
+        <meshStandardMaterial color="#fef08a" emissive="#fde047" emissiveIntensity={1.0} />
+      </mesh>
+      {[-0.55, 0, 0.55].map((mx, i) => (
+        <mesh key={i} position={[mx, 1.98, -2.65]}>
+          <boxGeometry args={[0.14, 0.08, 0.08]} />
+          <meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={1.2} />
+        </mesh>
+      ))}
+
+      {/* Main Container Body */}
+      <mesh position={[0, 1.52, 0.84]} castShadow>
+        <boxGeometry args={[2.06, 2.02, 4.16]} />
+        <meshStandardMaterial color={boxColor} roughness={0.55} metalness={0.15} />
+      </mesh>
+      {/* Corrugated Container Side Ribs */}
+      {[-0.95, -0.35, 0.25, 0.85, 1.45, 2.05, 2.65].map((rz, i) => (
+        <mesh key={i} position={[0, 1.52, rz]}>
+          <boxGeometry args={[2.11, 1.84, 0.12]} />
+          <meshStandardMaterial color={boxColor} roughness={0.6} metalness={0.2} />
+        </mesh>
+      ))}
+      {/* Container Corner Frame & Decorative Side Trim */}
+      <mesh position={[0, 2.55, 0.84]}>
+        <boxGeometry args={[2.12, 0.1, 4.2]} />
+        <meshStandardMaterial color="#334155" roughness={0.5} />
+      </mesh>
+      <mesh position={[0, 0.72, 0.84]}>
+        <boxGeometry args={[2.12, 0.18, 4.2]} />
+        <meshStandardMaterial color="#facc15" roughness={0.45} />
+      </mesh>
+      {/* Side Amber Clearance Lights */}
+      {[-0.8, 0.85, 2.5].map((lz, i) => (
+        <group key={i}>
+          <mesh position={[-1.06, 0.72, lz]}>
+            <boxGeometry args={[0.04, 0.1, 0.18]} />
+            <meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={1.0} />
+          </mesh>
+          <mesh position={[1.06, 0.72, lz]}>
+            <boxGeometry args={[0.04, 0.1, 0.18]} />
+            <meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={1.0} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* DJ Speakers or Detailed Dual Rear Container Doors */}
       {isDj ? (
         <>
-          <mesh position={[-0.52, 1.5, 2.88]} rotation={[Math.PI / 2, 0, 0]}>
+          <mesh position={[-0.52, 1.5, 2.94]} rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.42, 0.42, 0.1, 16]} />
             <meshStandardMaterial color="#111827" emissive="#ec4899" emissiveIntensity={0.5} />
           </mesh>
-          <mesh position={[0.52, 1.5, 2.88]} rotation={[Math.PI / 2, 0, 0]}>
+          <mesh position={[0.52, 1.5, 2.94]} rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.42, 0.42, 0.1, 16]} />
             <meshStandardMaterial color="#111827" emissive="#ec4899" emissiveIntensity={0.5} />
           </mesh>
-          <mesh position={[0, 2.52, 0.8]}>
+          <mesh position={[0, 2.62, 0.84]}>
             <boxGeometry args={[1.9, 0.16, 3.8]} />
             <meshStandardMaterial color="#f472b6" emissive="#ec4899" emissiveIntensity={0.9} />
           </mesh>
         </>
       ) : (
-        <mesh position={[0, 1.45, 2.86]}>
-          <boxGeometry args={[1.85, 1.75, 0.05]} />
-          <meshStandardMaterial color="#92400e" />
-        </mesh>
+        <group>
+          {/* Left & Right Rear Doors */}
+          <mesh position={[-0.48, 1.52, 2.94]}>
+            <boxGeometry args={[0.9, 1.82, 0.06]} />
+            <meshStandardMaterial color={boxColor} roughness={0.5} metalness={0.2} />
+          </mesh>
+          <mesh position={[0.48, 1.52, 2.94]}>
+            <boxGeometry args={[0.9, 1.82, 0.06]} />
+            <meshStandardMaterial color={boxColor} roughness={0.5} metalness={0.2} />
+          </mesh>
+          {/* Center Door Seam */}
+          <mesh position={[0, 1.52, 2.96]}>
+            <boxGeometry args={[0.04, 1.84, 0.06]} />
+            <meshStandardMaterial color="#0f172a" />
+          </mesh>
+          {/* Vertical Locking Bars & Handles */}
+          <mesh position={[-0.18, 1.52, 2.98]}>
+            <cylinderGeometry args={[0.025, 0.025, 1.76, 8]} />
+            <meshStandardMaterial color="#cbd5e1" metalness={0.75} roughness={0.25} />
+          </mesh>
+          <mesh position={[0.18, 1.52, 2.98]}>
+            <cylinderGeometry args={[0.025, 0.025, 1.76, 8]} />
+            <meshStandardMaterial color="#cbd5e1" metalness={0.75} roughness={0.25} />
+          </mesh>
+          {/* Door Hinges */}
+          {[-0.93, 0.93].map((hx, hi) =>
+            [0.9, 1.52, 2.15].map((hy, vi) => (
+              <mesh key={`${hi}_${vi}`} position={[hx, hy, 2.97]}>
+                <boxGeometry args={[0.12, 0.1, 0.06]} />
+                <meshStandardMaterial color="#94a3b8" metalness={0.7} roughness={0.3} />
+              </mesh>
+            ))
+          )}
+        </group>
       )}
-      {/* Tail Lights */}
-      <mesh position={[-0.75, 0.56, 2.88]}>
-        <boxGeometry args={[0.32, 0.18, 0.04]} />
-        <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={0.95} />
+
+      {/* Rear Bumper & Tail Lights */}
+      <mesh position={[0, 0.42, 2.95]}>
+        <boxGeometry args={[1.98, 0.16, 0.1]} />
+        <meshStandardMaterial color="#334155" />
       </mesh>
-      <mesh position={[0.75, 0.56, 2.88]}>
-        <boxGeometry args={[0.32, 0.18, 0.04]} />
-        <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={0.95} />
+      <mesh position={[-0.75, 0.56, 2.96]}>
+        <boxGeometry args={[0.32, 0.18, 0.05]} />
+        <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={1.0} />
       </mesh>
+      <mesh position={[0.75, 0.56, 2.96]}>
+        <boxGeometry args={[0.32, 0.18, 0.05]} />
+        <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={1.0} />
+      </mesh>
+
       {/* 6 Wheels (2 front, 4 rear) */}
       <Wheel pos={[-0.98, 0.36, -2.0]} radius={0.36} width={0.22} />
       <Wheel pos={[0.98, 0.36, -2.0]} radius={0.36} width={0.22} />
@@ -422,11 +523,62 @@ function TrafficVehicleMesh({ item }: { item: TrafficEntity }) {
       );
     }
 
+    if (item.obstacleType === "divider") {
+      return (
+        <group position={[item.x, 0, item.z]}>
+          <mesh position={[0, 0.25, 0]} castShadow>
+            <boxGeometry args={[1.35, 0.5, 2.1]} />
+            <meshStandardMaterial color="#94a3b8" roughness={0.85} />
+          </mesh>
+          <mesh position={[0, 0.68, 0]} castShadow>
+            <boxGeometry args={[0.75, 0.44, 2.05]} />
+            <meshStandardMaterial color="#cbd5e1" roughness={0.8} />
+          </mesh>
+          <mesh position={[0, 0.94, 0]}>
+            <boxGeometry args={[0.78, 0.12, 2.08]} />
+            <meshStandardMaterial color="#facc15" emissive="#eab308" emissiveIntensity={0.4} />
+          </mesh>
+        </group>
+      );
+    }
+
+    if (item.obstacleType === "animal") {
+      return (
+        <group position={[item.x, 0, item.z]} rotation={[0, 0.3, 0]}>
+          <mesh position={[0, 0.72, 0]} castShadow>
+            <capsuleGeometry args={[0.36, 0.85, 8, 12]} />
+            <meshStandardMaterial color="#f5f5f4" roughness={0.85} />
+          </mesh>
+          <mesh position={[0, 0.96, 0.58]} castShadow>
+            <sphereGeometry args={[0.25, 10, 10]} />
+            <meshStandardMaterial color="#e7e5e4" roughness={0.85} />
+          </mesh>
+          {[-0.22, 0.22].map((lx, i) =>
+            [-0.4, 0.4].map((lz, j) => (
+              <mesh key={`${i}_${j}`} position={[lx, 0.28, lz]}>
+                <cylinderGeometry args={[0.07, 0.06, 0.56, 8]} />
+                <meshStandardMaterial color="#d6d3d1" />
+              </mesh>
+            ))
+          )}
+        </group>
+      );
+    }
+
+    // Detailed fallen cargo crate / container obstacle
     return (
       <group position={[item.x, 0, item.z]}>
         <mesh position={[0, item.height / 2, 0]} castShadow>
           <boxGeometry args={[item.width, item.height, item.length]} />
-          <meshStandardMaterial color={item.color} roughness={0.6} />
+          <meshStandardMaterial color="#b45309" roughness={0.75} />
+        </mesh>
+        <mesh position={[0, item.height / 2, 0]}>
+          <boxGeometry args={[item.width + 0.05, 0.14, item.length + 0.05]} />
+          <meshStandardMaterial color="#facc15" emissive="#eab308" emissiveIntensity={0.35} />
+        </mesh>
+        <mesh position={[0, item.height + 0.04, 0]}>
+          <boxGeometry args={[item.width * 0.9, 0.08, item.length * 0.9]} />
+          <meshStandardMaterial color="#78350f" />
         </mesh>
       </group>
     );
