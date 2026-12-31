@@ -1,9 +1,10 @@
 "use client";
 
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { GameSimulation } from "@/game/engine/GameSimulation";
+import { useGameStore } from "@/store/gameStore";
 import type { EnvironmentConfig } from "@/types/game";
 
 const SEGMENT_LENGTH = 36;
@@ -14,12 +15,14 @@ interface HighwayProps {
   environment: EnvironmentConfig;
 }
 
-function createAsphaltTexture(): THREE.CanvasTexture {
+function createAsphaltTexture(texScale = 1, anisotropy = 4): THREE.CanvasTexture {
+  const size = Math.round(512 * texScale);
   const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext("2d");
   if (ctx) {
+    ctx.scale(texScale, texScale);
     ctx.fillStyle = "#23252c";
     ctx.fillRect(0, 0, 512, 512);
 
@@ -29,7 +32,8 @@ function createAsphaltTexture(): THREE.CanvasTexture {
       ctx.fillRect(laneCenter + 12, 0, 14, 512);
     }
 
-    for (let i = 0; i < 6500; i++) {
+    const grainCount = Math.round(6500 * texScale);
+    for (let i = 0; i < grainCount; i++) {
       const x = (i * 73) % 512;
       const y = (i * 139 + (i % 17) * 29) % 512;
       const shade = i % 3 === 0 ? 54 : i % 2 === 0 ? 28 : 42;
@@ -41,19 +45,30 @@ function createAsphaltTexture(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1, 3);
+  tex.anisotropy = anisotropy;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
 }
 
-function createFootpathTexture(): THREE.CanvasTexture {
+function createFootpathTexture(texScale = 1, anisotropy = 4): THREE.CanvasTexture {
+  const size = Math.round(256 * texScale);
   const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext("2d");
   if (ctx) {
+    ctx.scale(texScale, texScale);
     ctx.fillStyle = "#94a3b8";
     ctx.fillRect(0, 0, 256, 256);
+
+    // Subtle paver brick variation
+    for (let y = 0; y < 256; y += 32) {
+      for (let x = 0; x < 256; x += 64) {
+        ctx.fillStyle = ((x + y) / 32) % 2 === 0 ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.05)";
+        ctx.fillRect(x + 2, y + 2, 60, 28);
+      }
+    }
 
     ctx.strokeStyle = "rgba(30, 41, 59, 0.35)";
     ctx.lineWidth = 2;
@@ -74,6 +89,57 @@ function createFootpathTexture(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1, 6);
+  tex.anisotropy = anisotropy;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createWallTexture(baseHex: string, texScale = 1): THREE.CanvasTexture {
+  const size = Math.round(128 * texScale);
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.scale(texScale, texScale);
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = "rgba(120, 53, 15, 0.08)";
+    for (let y = 0; y < 128; y += 16) {
+      ctx.fillRect(0, y, 128, 2);
+      const offset = (y / 16) % 2 === 0 ? 0 : 16;
+      for (let x = offset; x < 128; x += 32) {
+        ctx.fillRect(x, y, 2, 16);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createShutterTexture(baseHex: string, texScale = 1): THREE.CanvasTexture {
+  const size = Math.round(128 * texScale);
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.scale(texScale, texScale);
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 10) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.25)";
+      ctx.fillRect(0, y, 128, 3);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.fillRect(0, y + 3, 128, 2);
+    }
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(0, 114, 128, 14);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -317,6 +383,10 @@ interface SceneryTextures {
   houseTex2: THREE.CanvasTexture | null;
   houseTex3: THREE.CanvasTexture | null;
   houseTex4: THREE.CanvasTexture | null;
+  wallTex1: THREE.CanvasTexture | null;
+  wallTex2: THREE.CanvasTexture | null;
+  shutterTex1: THREE.CanvasTexture | null;
+  shutterTex2: THREE.CanvasTexture | null;
   shopSign1: THREE.CanvasTexture | null;
   shopSign2: THREE.CanvasTexture | null;
   billboard1: THREE.CanvasTexture | null;
@@ -360,7 +430,12 @@ function RoadsideScenery({
             <group position={[s * 11.4, 0, -11]}>
               <mesh position={[0, 1.8, 0]} castShadow receiveShadow>
                 <boxGeometry args={[4.4, 3.6, 5.2]} />
-                <meshStandardMaterial color="#fef3c7" roughness={0.85} />
+                <meshStandardMaterial map={textures.wallTex1} color="#fef3c7" roughness={0.85} />
+              </mesh>
+              {/* Rolling Shop Shutter */}
+              <mesh position={[-s * 2.22, 1.15, 0]} rotation={[0, -s * (Math.PI / 2), 0]}>
+                <planeGeometry args={[3.8, 2.0]} />
+                <meshStandardMaterial map={textures.shutterTex1} roughness={0.55} metalness={0.35} />
               </mesh>
               {/* Awning */}
               <mesh position={[-s * 2.5, 2.35, 0]} rotation={[0, 0, s * 0.25]} castShadow>
@@ -378,7 +453,12 @@ function RoadsideScenery({
             <group position={[s * 11.4, 0, 6]}>
               <mesh position={[0, 1.7, 0]} castShadow receiveShadow>
                 <boxGeometry args={[4.2, 3.4, 5.6]} />
-                <meshStandardMaterial color="#fed7aa" roughness={0.85} />
+                <meshStandardMaterial map={textures.wallTex2} color="#fed7aa" roughness={0.85} />
+              </mesh>
+              {/* Rolling Shop Shutter */}
+              <mesh position={[-s * 2.12, 1.1, 0]} rotation={[0, -s * (Math.PI / 2), 0]}>
+                <planeGeometry args={[4.0, 1.9]} />
+                <meshStandardMaterial map={textures.shutterTex2} roughness={0.55} metalness={0.35} />
               </mesh>
               <mesh position={[-s * 2.4, 2.25, 0]} rotation={[0, 0, s * 0.25]} castShadow>
                 <boxGeometry args={[1.5, 0.14, 5.4]} />
@@ -578,6 +658,18 @@ function RoadsideScenery({
 export function Highway({ simRef, environment }: HighwayProps) {
   void environment;
   const segmentRefs = useRef<(THREE.Group | null)[]>([]);
+  const qualityLevel = useGameStore((s) => s.saveData.qualityLevel);
+  const { gl } = useThree();
+
+  const texScale = qualityLevel === "low" ? 0.5 : 1;
+  const maxAniso =
+    typeof gl?.capabilities?.getMaxAnisotropy === "function"
+      ? gl.capabilities.getMaxAnisotropy()
+      : 4;
+  const anisotropy = Math.min(
+    maxAniso,
+    qualityLevel === "low" ? 1 : qualityLevel === "medium" ? 4 : 8
+  );
 
   const { asphaltTex, footpathTex, sceneryTextures } = useMemo(() => {
     if (typeof document === "undefined") {
@@ -589,6 +681,10 @@ export function Highway({ simRef, environment }: HighwayProps) {
           houseTex2: null,
           houseTex3: null,
           houseTex4: null,
+          wallTex1: null,
+          wallTex2: null,
+          shutterTex1: null,
+          shutterTex2: null,
           shopSign1: null,
           shopSign2: null,
           billboard1: null,
@@ -597,20 +693,24 @@ export function Highway({ simRef, environment }: HighwayProps) {
       };
     }
     return {
-      asphaltTex: createAsphaltTexture(),
-      footpathTex: createFootpathTexture(),
+      asphaltTex: createAsphaltTexture(texScale, anisotropy),
+      footpathTex: createFootpathTexture(texScale, anisotropy),
       sceneryTextures: {
         houseTex1: createLitBuildingTexture("#cbd5e1", 0),
         houseTex2: createLitBuildingTexture("#fde68a", 1),
         houseTex3: createLitBuildingTexture("#fed7aa", 2),
         houseTex4: createLitBuildingTexture("#d1fae5", 3),
+        wallTex1: createWallTexture("#fef3c7", texScale),
+        wallTex2: createWallTexture("#fed7aa", texScale),
+        shutterTex1: createShutterTexture("#94a3b8", texScale),
+        shutterTex2: createShutterTexture("#64748b", texScale),
         shopSign1: createSignTexture("CHAI PE CHARCHA", "KADAK MASALA CHAI", "#ea580c", "#fef08a"),
         shopSign2: createSignTexture("SHARMA SWEETS", "GARAM JALEBI & SAMOSA", "#7c3aed", "#fde047"),
         billboard1: createSignTexture("VOTE FOR LAAT!", "SUPERFAST HIGHWAY", "#dc2626", "#fde047"),
         billboard2: createSignTexture("NAKA EXPRESS", "NO CHALLAN ZONE!", "#0284c7", "#fde047"),
       },
     };
-  }, []);
+  }, [texScale, anisotropy]);
 
   useEffect(() => {
     return () => {

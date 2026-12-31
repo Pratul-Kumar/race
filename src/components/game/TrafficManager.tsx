@@ -2,11 +2,78 @@
 
 import { useFrame } from "@react-three/fiber";
 import { useState } from "react";
+import * as THREE from "three";
 import type { GameSimulation } from "@/game/engine/GameSimulation";
+import { useGameStore } from "@/store/gameStore";
 import type { TrafficEntity } from "@/types/game";
 
 interface TrafficManagerProps {
   simRef: React.MutableRefObject<GameSimulation | null>;
+}
+
+const vehicleTexCache = new Map<string, THREE.CanvasTexture>();
+
+function getVehicleTexture(
+  kind: "container" | "truck_rear" | "auto",
+  color: string,
+  texScale: number
+): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const key = `${kind}_${color}_${texScale}`;
+  const cached = vehicleTexCache.get(key);
+  if (cached) return cached;
+
+  const size = Math.round(256 * texScale);
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.scale(texScale, texScale);
+    if (kind === "container") {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 256, 256);
+      for (let x = 0; x < 256; x += 24) {
+        ctx.fillStyle = "rgba(0,0,0,0.14)";
+        ctx.fillRect(x, 0, 6, 256);
+        ctx.fillStyle = "rgba(255,255,255,0.1)";
+        ctx.fillRect(x + 6, 0, 4, 256);
+      }
+      ctx.fillStyle = "#facc15";
+      ctx.fillRect(0, 200, 256, 24);
+      ctx.fillStyle = "#ef4444";
+      for (let x = 0; x < 256; x += 32) {
+        ctx.fillRect(x, 200, 14, 24);
+      }
+    } else if (kind === "truck_rear") {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 10;
+      ctx.strokeRect(10, 10, 236, 236);
+      ctx.fillStyle = "#fde047";
+      ctx.font = "900 26px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("HORN OK", 128, 92);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 22px sans-serif";
+      ctx.fillText("PLEASE", 128, 128);
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(36, 176, 184, 24);
+    } else {
+      ctx.fillStyle = "#16a34a";
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = "#facc15";
+      ctx.fillRect(0, 165, 256, 36);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(0, 201, 256, 12);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  vehicleTexCache.set(key, tex);
+  return tex;
 }
 
 function Wheel({
@@ -32,13 +99,14 @@ function Wheel({
   );
 }
 
-function AutoRickshawMesh() {
+function AutoRickshawMesh({ texScale }: { texScale: number }) {
+  const bodyTex = getVehicleTexture("auto", "#16a34a", texScale);
   return (
     <group>
-      {/* Green lower body */}
+      {/* Green lower body with stripe texture */}
       <mesh position={[0, 0.52, 0.15]} castShadow>
         <boxGeometry args={[1.28, 0.58, 2.0]} />
-        <meshStandardMaterial color="#16a34a" roughness={0.45} />
+        <meshStandardMaterial map={bodyTex} roughness={0.45} />
       </mesh>
       {/* Front tapered nose cowl */}
       <mesh position={[0, 0.5, -0.95]} rotation={[0.18, 0, 0]} castShadow>
@@ -183,12 +251,16 @@ function CarMesh({
 function TruckMesh({
   color,
   isDj,
+  texScale,
 }: {
   color: string;
   isDj?: boolean;
+  texScale: number;
 }) {
   const cabColor = isDj ? "#db2777" : "#f59e0b";
   const boxColor = isDj ? "#5b21b6" : color;
+  const containerTex = getVehicleTexture("container", boxColor, texScale);
+  const rearDoorTex = getVehicleTexture("truck_rear", boxColor, texScale);
 
   return (
     <group>
@@ -245,7 +317,7 @@ function TruckMesh({
       {/* Main Container Body */}
       <mesh position={[0, 1.52, 0.84]} castShadow>
         <boxGeometry args={[2.06, 2.02, 4.16]} />
-        <meshStandardMaterial color={boxColor} roughness={0.55} metalness={0.15} />
+        <meshStandardMaterial map={containerTex} roughness={0.55} metalness={0.15} />
       </mesh>
       {/* Corrugated Container Side Ribs */}
       {[-0.95, -0.35, 0.25, 0.85, 1.45, 2.05, 2.65].map((rz, i) => (
@@ -298,11 +370,11 @@ function TruckMesh({
           {/* Left & Right Rear Doors */}
           <mesh position={[-0.48, 1.52, 2.94]}>
             <boxGeometry args={[0.9, 1.82, 0.06]} />
-            <meshStandardMaterial color={boxColor} roughness={0.5} metalness={0.2} />
+            <meshStandardMaterial map={rearDoorTex} roughness={0.5} metalness={0.2} />
           </mesh>
           <mesh position={[0.48, 1.52, 2.94]}>
             <boxGeometry args={[0.9, 1.82, 0.06]} />
-            <meshStandardMaterial color={boxColor} roughness={0.5} metalness={0.2} />
+            <meshStandardMaterial map={rearDoorTex} roughness={0.5} metalness={0.2} />
           </mesh>
           {/* Center Door Seam */}
           <mesh position={[0, 1.52, 2.96]}>
@@ -395,7 +467,13 @@ function BikeMesh({ color }: { color: string }) {
   );
 }
 
-function TrafficVehicleMesh({ item }: { item: TrafficEntity }) {
+function TrafficVehicleMesh({
+  item,
+  texScale,
+}: {
+  item: TrafficEntity;
+  texScale: number;
+}) {
   if (item.kind === "obstacle") {
     if (item.obstacleType === "police_naka" || item.obstacleType === "barricade") {
       return (
@@ -586,12 +664,16 @@ function TrafficVehicleMesh({ item }: { item: TrafficEntity }) {
 
   return (
     <group position={[item.x, 0, item.z]}>
-      {item.vehicleType === "auto" && <AutoRickshawMesh />}
+      {item.vehicleType === "auto" && <AutoRickshawMesh texScale={texScale} />}
       {item.vehicleType === "motorcycle" && <BikeMesh color={item.color} />}
       {(item.vehicleType === "truck" ||
         item.vehicleType === "dj_truck" ||
         item.vehicleType === "bus") && (
-        <TruckMesh color={item.color} isDj={item.vehicleType === "dj_truck"} />
+        <TruckMesh
+          color={item.color}
+          isDj={item.vehicleType === "dj_truck"}
+          texScale={texScale}
+        />
       )}
       {(item.vehicleType === "car" ||
         item.vehicleType === "police" ||
@@ -610,6 +692,9 @@ function TrafficVehicleMesh({ item }: { item: TrafficEntity }) {
 
 export function TrafficManager({ simRef }: TrafficManagerProps) {
   const [items, setItems] = useState<TrafficEntity[]>([]);
+  const texScale = useGameStore((s) =>
+    s.saveData.qualityLevel === "low" ? 0.5 : 1
+  );
 
   useFrame(() => {
     const sim = simRef.current;
@@ -620,7 +705,7 @@ export function TrafficManager({ simRef }: TrafficManagerProps) {
   return (
     <group>
       {items.map((item) => (
-        <TrafficVehicleMesh key={item.id} item={item} />
+        <TrafficVehicleMesh key={item.id} item={item} texScale={texScale} />
       ))}
     </group>
   );

@@ -51,6 +51,7 @@ export function GameScene() {
   const [kickSide, setKickSide] = useState<"left" | "right">("right");
   const [landingSquash, setLandingSquash] = useState(0);
   const [leanAngle, setLeanAngle] = useState(0);
+  const [playerSpeed, setPlayerSpeed] = useState(18.75);
   const [shieldActive, setShieldActive] = useState(false);
   const [turboActive, setTurboActive] = useState(false);
 
@@ -228,6 +229,9 @@ export function GameScene() {
     if (Math.abs(sim.player.leanAngle - leanAngle) > 0.02) {
       setLeanAngle(sim.player.leanAngle);
     }
+    if (Math.abs(sim.player.speed - playerSpeed) > 0.25) {
+      setPlayerSpeed(sim.player.speed);
+    }
     if (sim.player.shieldActive !== shieldActive) {
       setShieldActive(sim.player.shieldActive);
     }
@@ -272,6 +276,7 @@ export function GameScene() {
           leanAngle={leanAngle}
           shieldActive={shieldActive}
           turboActive={turboActive}
+          speed={playerSpeed}
         />
       </group>
     </>

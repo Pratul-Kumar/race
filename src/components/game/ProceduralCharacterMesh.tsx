@@ -18,6 +18,7 @@ interface ProceduralCharacterMeshProps {
   kickSide?: "left" | "right";
   landingSquash?: number;
   opacity?: number;
+  speed?: number;
 }
 
 function createKurtaTexture(baseHex: string, accentHex: string): THREE.CanvasTexture {
@@ -124,6 +125,7 @@ export function ProceduralCharacterMesh({
   kickSide = "right",
   landingSquash = 0,
   opacity = 1,
+  speed = 18.75,
 }: ProceduralCharacterMeshProps) {
   const rootRef = useRef<THREE.Group>(null);
   const pelvisRef = useRef<THREE.Group>(null);
@@ -148,6 +150,7 @@ export function ProceduralCharacterMesh({
   const puff2Ref = useRef<THREE.Mesh>(null);
   const kickProgressRef = useRef(0);
   const wasKickingRef = useRef(false);
+  const stridePhaseRef = useRef(0);
 
   const app = character.appearance;
 
@@ -413,40 +416,45 @@ export function ProceduralCharacterMesh({
 
     let lHipX = 0;
     let lHipZ = 0;
-    let lKneeX = 0.06;
+    let lKneeX = -0.06;
     let lAnkX = 0;
     let rHipX = 0;
     let rHipZ = 0;
-    let rKneeX = 0.06;
+    let rKneeX = -0.06;
     let rAnkX = 0;
 
     switch (animState) {
       case "run": {
-        const phase = t * 12.5;
+        stridePhaseRef.current += dt * (Math.max(4, speed) * 0.62);
+        const phase = stridePhaseRef.current;
         const swing = Math.sin(phase);
-        const opp = Math.sin(phase + Math.PI);
+        const opp = -swing;
+        const rSwing = Math.max(0, Math.cos(phase));
+        const lSwing = Math.max(0, -Math.cos(phase));
 
-        pelvisY = 0.98 + Math.abs(Math.cos(phase)) * 0.085;
-        upperRotX = 0.16;
-        upperRotY = -swing * 0.14;
-        headRotX = -0.1;
+        pelvisY = 0.98 + Math.abs(Math.cos(phase)) * 0.075;
+        upperRotX = -0.14;
+        upperRotY = swing * 0.14;
+        headRotX = 0.08;
 
         // Kurta skirt sways naturally with stride
         skirtRotX = 0.12 + Math.abs(swing) * 0.1;
-        skirtRotZ = swing * 0.09;
+        skirtRotZ = swing * 0.08;
 
-        lShX = swing * 0.92;
-        lElX = -1.15 - Math.max(0, swing) * 0.35;
-        rShX = opp * 0.92;
-        rElX = -1.15 - Math.max(0, opp) * 0.35;
+        // Arms swing opposite to legs; positive elbow X bends forearm forward (-Z)
+        lShX = swing * 0.85;
+        lElX = 1.05 + Math.max(0, swing) * 0.35;
+        rShX = opp * 0.85;
+        rElX = 1.05 + Math.max(0, opp) * 0.35;
 
-        lHipX = opp * 0.88;
-        lKneeX = opp < 0 ? 0.12 : 0.25 + opp * 1.05;
-        lAnkX = opp > 0 ? -0.25 : 0.18;
+        // Positive hip X = leg forward (-Z); negative knee X = shin bends behind thigh (+Z)
+        lHipX = opp * 0.82;
+        lKneeX = -0.14 - 0.95 * lSwing;
+        lAnkX = opp > 0 ? 0.2 : -0.22;
 
-        rHipX = swing * 0.88;
-        rKneeX = swing < 0 ? 0.12 : 0.25 + swing * 1.05;
-        rAnkX = swing > 0 ? -0.25 : 0.18;
+        rHipX = swing * 0.82;
+        rKneeX = -0.14 - 0.95 * rSwing;
+        rAnkX = swing > 0 ? 0.2 : -0.22;
         break;
       }
 
@@ -456,75 +464,75 @@ export function ProceduralCharacterMesh({
         if (p < 0.22) {
           const k = p / 0.22;
           pelvisY = 0.96;
-          upperRotX = 0.2 * k;
-          upperRotY = -0.45 * dir * k;
-          upperRotZ = -0.14 * dir * k;
+          upperRotX = 0.12 * k;
+          upperRotY = -0.35 * dir * k;
+          upperRotZ = -0.12 * dir * k;
           if (kickSide === "left") {
-            lHipX = 0.55 * k;
-            lKneeX = 1.35 * k;
-            rShX = -0.8 * k;
-            lShX = 0.7 * k;
+            lHipX = 0.65 * k;
+            lKneeX = -1.25 * k;
+            rShX = 0.75 * k;
+            lShX = -0.65 * k;
           } else {
-            rHipX = 0.55 * k;
-            rKneeX = 1.35 * k;
-            lShX = -0.8 * k;
-            rShX = 0.7 * k;
+            rHipX = 0.65 * k;
+            rKneeX = -1.25 * k;
+            lShX = 0.75 * k;
+            rShX = -0.65 * k;
           }
-          lElX = -1.1;
-          rElX = -1.2;
+          lElX = 1.05;
+          rElX = 1.05;
         } else if (p < 0.68) {
-          // Strong body lean, wide arm swing, and extended high kick on target side
-          pelvisY = 1.04;
-          upperRotX = -0.24;
+          // Snap kicking leg forward (-Z) and toward target's side
+          pelvisY = 1.03;
+          upperRotX = 0.22;
           upperRotY = 0.32 * dir;
-          upperRotZ = 0.32 * dir;
-          skirtRotX = -0.18;
-          skirtRotZ = 0.24 * dir;
+          upperRotZ = 0.28 * dir;
+          skirtRotX = 0.18;
+          skirtRotZ = 0.2 * dir;
           headRotY = -0.25 * dir;
           if (kickSide === "left") {
-            rShX = 1.05;
-            rShZ = 0.52;
-            rElX = -0.9;
-            lShX = -1.35;
-            lShZ = -0.52;
-            lElX = -0.55;
-            rHipX = 0.22;
-            rKneeX = 0.18;
-            lHipX = -0.88;
-            lHipZ = -1.18;
-            lKneeX = 0.08;
-            lAnkX = 0.3;
+            rShX = -0.95;
+            rShZ = 0.45;
+            rElX = 0.85;
+            lShX = 1.15;
+            lShZ = -0.45;
+            lElX = 0.55;
+            rHipX = -0.22;
+            rKneeX = -0.18;
+            lHipX = 1.05;
+            lHipZ = -0.85;
+            lKneeX = -0.06;
+            lAnkX = 0.25;
           } else {
-            lShX = 1.05;
-            lShZ = -0.52;
-            lElX = -0.9;
-            rShX = -1.35;
-            rShZ = 0.52;
-            rElX = -0.55;
-            lHipX = 0.22;
-            lKneeX = 0.18;
-            rHipX = -0.88;
-            rHipZ = 1.18;
-            rKneeX = 0.08;
-            rAnkX = 0.3;
+            lShX = -0.95;
+            lShZ = -0.45;
+            lElX = 0.85;
+            rShX = 1.15;
+            rShZ = 0.45;
+            rElX = 0.55;
+            lHipX = -0.22;
+            lKneeX = -0.18;
+            rHipX = 1.05;
+            rHipZ = 0.85;
+            rKneeX = -0.06;
+            rAnkX = 0.25;
           }
         } else {
           const k = (p - 0.68) / 0.32;
-          pelvisY = THREE.MathUtils.lerp(1.04, 0.98, k);
-          upperRotX = THREE.MathUtils.lerp(-0.24, 0.14, k);
-          upperRotZ = THREE.MathUtils.lerp(0.32 * dir, 0, k);
+          pelvisY = THREE.MathUtils.lerp(1.03, 0.98, k);
+          upperRotX = THREE.MathUtils.lerp(0.22, -0.14, k);
+          upperRotZ = THREE.MathUtils.lerp(0.28 * dir, 0, k);
           if (kickSide === "left") {
-            lHipX = THREE.MathUtils.lerp(-0.88, 0.1, k);
-            lHipZ = THREE.MathUtils.lerp(-1.18, 0, k);
-            lKneeX = THREE.MathUtils.lerp(0.08, 0.45, k);
-            rShX = THREE.MathUtils.lerp(1.05, 0, k);
-            lShX = THREE.MathUtils.lerp(-1.35, 0, k);
+            lHipX = THREE.MathUtils.lerp(1.05, 0.1, k);
+            lHipZ = THREE.MathUtils.lerp(-0.85, 0, k);
+            lKneeX = THREE.MathUtils.lerp(-0.06, -0.35, k);
+            rShX = THREE.MathUtils.lerp(-0.95, 0, k);
+            lShX = THREE.MathUtils.lerp(1.15, 0, k);
           } else {
-            rHipX = THREE.MathUtils.lerp(-0.88, 0.1, k);
-            rHipZ = THREE.MathUtils.lerp(1.18, 0, k);
-            rKneeX = THREE.MathUtils.lerp(0.08, 0.45, k);
-            lShX = THREE.MathUtils.lerp(1.05, 0, k);
-            rShX = THREE.MathUtils.lerp(-1.35, 0, k);
+            rHipX = THREE.MathUtils.lerp(1.05, 0.1, k);
+            rHipZ = THREE.MathUtils.lerp(0.85, 0, k);
+            rKneeX = THREE.MathUtils.lerp(-0.06, -0.35, k);
+            lShX = THREE.MathUtils.lerp(-0.95, 0, k);
+            rShX = THREE.MathUtils.lerp(1.15, 0, k);
           }
         }
         break;
@@ -534,74 +542,74 @@ export function ProceduralCharacterMesh({
         pelvisY = 1.02;
         upperRotX = -0.14;
         skirtRotX = 0.22;
-        lShX = -2.05;
+        lShX = 2.05;
         lShZ = -0.32;
-        lElX = -0.55;
-        rShX = -2.05;
+        lElX = 0.55;
+        rShX = 2.05;
         rShZ = 0.32;
-        rElX = -0.55;
-        lHipX = -0.65;
-        lKneeX = 1.05;
-        rHipX = 0.25;
-        rKneeX = 0.45;
+        rElX = 0.55;
+        lHipX = 0.65;
+        lKneeX = -1.05;
+        rHipX = -0.25;
+        rKneeX = -0.45;
         break;
       }
 
       case "slide": {
         pelvisY = 0.44;
-        upperRotX = -0.68;
-        skirtRotX = -0.35;
-        headRotX = 0.52;
-        lShX = 0.45;
+        upperRotX = 0.58;
+        skirtRotX = 0.32;
+        headRotX = -0.42;
+        lShX = -0.45;
         lShZ = -0.55;
-        lElX = -0.7;
-        rShX = 0.45;
+        lElX = 0.7;
+        rShX = -0.45;
         rShZ = 0.55;
-        rElX = -0.7;
-        lHipX = -1.18;
-        lKneeX = 0.15;
-        rHipX = -0.35;
-        rKneeX = 1.35;
+        rElX = 0.7;
+        lHipX = 1.18;
+        lKneeX = -0.15;
+        rHipX = 0.35;
+        rKneeX = -1.35;
         break;
       }
 
       case "hit":
       case "fall": {
-        upperRotX = -0.55;
-        lShX = -1.4;
+        upperRotX = 0.55;
+        lShX = 1.4;
         lShZ = -0.5;
-        rShX = -1.4;
+        rShX = 1.4;
         rShZ = 0.5;
-        lKneeX = 0.5;
-        rKneeX = 0.5;
+        lKneeX = -0.5;
+        rKneeX = -0.5;
         break;
       }
 
       case "victory": {
         pelvisY = 0.98 + Math.abs(Math.sin(t * 7)) * 0.18;
-        lShX = -2.5;
+        lShX = 2.5;
         lShZ = -0.3;
-        rShX = -2.5;
+        rShX = 2.5;
         rShZ = 0.3;
         break;
       }
 
       case "defeat": {
         pelvisY = 0.78;
-        upperRotX = 0.45;
-        lShX = 0.35;
-        rShX = 0.35;
-        lKneeX = 0.7;
-        rKneeX = 0.7;
+        upperRotX = -0.45;
+        lShX = -0.35;
+        rShX = -0.35;
+        lKneeX = -0.7;
+        rKneeX = -0.7;
         break;
       }
 
       case "idle":
       default: {
         pelvisY = 0.98 + Math.sin(t * 2.6) * 0.015;
-        upperRotX = 0.03;
-        lElX = -0.24;
-        rElX = -0.24;
+        upperRotX = -0.03;
+        lElX = 0.24;
+        rElX = 0.24;
         headRotY = Math.sin(t * 1.4) * 0.08;
         break;
       }
@@ -609,9 +617,9 @@ export function ProceduralCharacterMesh({
 
     if (landingSquash > 0 && animState === "run") {
       pelvisY -= landingSquash * 0.14;
-      lKneeX += landingSquash * 0.55;
-      rKneeX += landingSquash * 0.55;
-      upperRotX += landingSquash * 0.15;
+      lKneeX -= landingSquash * 0.55;
+      rKneeX -= landingSquash * 0.55;
+      upperRotX -= landingSquash * 0.15;
     }
 
     const rate =
@@ -619,8 +627,8 @@ export function ProceduralCharacterMesh({
         ? 1
         : Math.min(1, dt * (animState === "kick" ? 26 : 16));
 
-    const frontFlapX = Math.min(0, lHipX, rHipX) * 0.65 + skirtRotX * 0.3;
-    const backFlapX = Math.max(0, lHipX, rHipX) * 0.65 + skirtRotX * 0.3;
+    const frontFlapX = Math.max(0, lHipX, rHipX) * 0.65 + skirtRotX * 0.3;
+    const backFlapX = Math.min(0, lHipX, rHipX) * 0.65 - skirtRotX * 0.3;
 
     pelvis.position.y = THREE.MathUtils.lerp(pelvis.position.y, pelvisY, rate);
     upper.rotation.x = THREE.MathUtils.lerp(upper.rotation.x, upperRotX, rate);

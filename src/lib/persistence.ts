@@ -45,6 +45,9 @@ export function detectDefaultQuality(): QualityLevel {
       navigator.userAgent
     ) || window.innerWidth < 768;
   const cores = navigator.hardwareConcurrency ?? 4;
+  const mem =
+    (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4;
+  if (isMobile && (cores <= 4 || mem <= 2)) return "low";
   if (isMobile || cores <= 2) return "medium";
   return "high";
 }
