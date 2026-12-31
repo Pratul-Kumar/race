@@ -20,7 +20,6 @@ const MP3_PATHS: Partial<Record<AudioCategory, string>> = {
   defeat: "/when player died.mp3",
   boss_intro: "/something unexpted happedn.mp3",
   crowd_reaction: "/something unexpted happedn.mp3",
-  dodge: "/horn.mp3",
   credits: "/credit seen.mp3",
 };
 
