@@ -89,6 +89,7 @@ export function ProceduralCharacterMesh({
 
     let targetBodyY = isMoto ? 0.52 : isVehicle ? 0.6 : 0;
     let targetBodyRotX = 0;
+    let targetBodyRotZ = 0;
     let targetLArmX = 0;
     let targetRArmX = 0;
     let targetLLegX = 0;
@@ -130,13 +131,14 @@ export function ProceduralCharacterMesh({
         break;
       }
       case "kick": {
-        // Exaggerated cartoon side-kick extension for both riders and runners!
+        // Exaggerated high & wide side-kick clearly visible from behind!
         targetBodyRotX = -0.18;
-        targetLArmX = 0.85;
-        targetRArmX = -1.35;
+        targetBodyRotZ = 0.28;
+        targetLArmX = 0.9;
+        targetRArmX = -1.4;
         targetLLegX = 0.2;
-        targetRLegX = -1.55;
-        targetRLegZ = -0.95;
+        targetRLegX = -0.95;
+        targetRLegZ = -1.38;
         break;
       }
       case "hit":
@@ -168,7 +170,7 @@ export function ProceduralCharacterMesh({
       }
     }
 
-    const lerpRate = Math.min(1, dt * 16);
+    const lerpRate = Math.min(1, dt * (animState === "kick" ? 24 : 16));
     body.position.y = THREE.MathUtils.lerp(
       body.position.y,
       targetBodyY,
@@ -177,6 +179,11 @@ export function ProceduralCharacterMesh({
     body.rotation.x = THREE.MathUtils.lerp(
       body.rotation.x,
       targetBodyRotX,
+      lerpRate
+    );
+    body.rotation.z = THREE.MathUtils.lerp(
+      body.rotation.z,
+      targetBodyRotZ,
       lerpRate
     );
     lArm.rotation.x = THREE.MathUtils.lerp(
@@ -222,6 +229,20 @@ export function ProceduralCharacterMesh({
             emissiveIntensity={0.4}
             transparent
             opacity={0.28}
+          />
+        </mesh>
+      )}
+
+      {/* Kick Impact Swoosh Arc */}
+      {animState === "kick" && (
+        <mesh position={[0.65, 1.0, -0.35]} rotation={[0.4, 0.3, -0.6]}>
+          <torusGeometry args={[0.72, 0.075, 8, 18, Math.PI * 0.75]} />
+          <meshStandardMaterial
+            color="#fde047"
+            emissive="#f97316"
+            emissiveIntensity={1}
+            transparent
+            opacity={0.9}
           />
         </mesh>
       )}

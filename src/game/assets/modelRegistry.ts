@@ -92,6 +92,15 @@ export const SKETCHFAB_MODELS: SketchfabModelEntry[] = [
     url: "https://sketchfab.com/3d-models/2022-mahindra-scorpio-n-538b10f2860f44e694dc3e9d3e223bf8",
     targetHeight: 1.65,
   },
+  {
+    key: "market",
+    localPath: "/models/indian_market.glb",
+    sketchfabId: "f3e9198212bd4eedb7f443b5966c518d",
+    title: "Indian Market",
+    author: "saksham12x",
+    url: "https://sketchfab.com/3d-models/glb-file-indian-market-for-hindi-kahaniya-f3e9198212bd4eedb7f443b5966c518d",
+    targetHeight: 4.5,
+  },
 ];
 
 export function getCharacterModelEntry(

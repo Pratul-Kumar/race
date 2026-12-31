@@ -3,6 +3,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
+import { SafeGLBModel } from "@/components/game/GLBModel";
 import type { GameSimulation } from "@/game/engine/GameSimulation";
 import type { EnvironmentConfig } from "@/types/game";
 
@@ -126,16 +127,25 @@ function RoadsideProps({
         </mesh>
       </group>
 
-      {/* Chai Pe Charcha / Dhaba Roadside Stall */}
-      <group position={[side * 1.4, 0, 0]}>
-        <mesh position={[0, 1.15, 0]} castShadow>
-          <boxGeometry args={[2.2, 2.3, 2.6]} />
-          <meshStandardMaterial color={stallColor} roughness={0.65} />
-        </mesh>
-        <mesh position={[0, 2.5, 0]}>
-          <coneGeometry args={[2.1, 0.9, 4]} />
-          <meshStandardMaterial color="#dc2626" />
-        </mesh>
+      {/* Indian Market / Chai Pe Charcha Roadside Stall */}
+      <group position={[side * 2.2, 0, 0]}>
+        <SafeGLBModel
+          url="/models/indian_market.glb"
+          targetHeight={4.5}
+          rotationY={side === -1 ? Math.PI / 2 : -Math.PI / 2}
+          fallback={
+            <>
+              <mesh position={[0, 1.15, 0]} castShadow>
+                <boxGeometry args={[2.2, 2.3, 2.6]} />
+                <meshStandardMaterial color={stallColor} roughness={0.65} />
+              </mesh>
+              <mesh position={[0, 2.5, 0]}>
+                <coneGeometry args={[2.1, 0.9, 4]} />
+                <meshStandardMaterial color="#dc2626" />
+              </mesh>
+            </>
+          }
+        />
       </group>
 
       {/* Parody Billboard */}
