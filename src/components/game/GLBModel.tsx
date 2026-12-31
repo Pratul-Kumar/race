@@ -126,7 +126,18 @@ interface SafeGLBModelProps {
   fallback: React.ReactNode;
 }
 
-const availableModelCache = new Map<string, boolean>();
+const availableModelCache = new Map<string, boolean>([
+  ["/models/modi.glb", true],
+  ["/models/rahul.glb", true],
+  ["/models/auto.glb", true],
+  ["/models/scorpio.glb", true],
+  ["/models/truck.glb", true],
+]);
+
+if (typeof window !== "undefined") {
+  useGLTF.preload("/models/modi.glb");
+  useGLTF.preload("/models/rahul.glb");
+}
 
 export function SafeGLBModel({
   url,
