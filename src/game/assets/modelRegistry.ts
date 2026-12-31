@@ -14,10 +14,10 @@ export const SKETCHFAB_MODELS: SketchfabModelEntry[] = [
   {
     key: "modi",
     localPath: "/models/modi.glb",
-    sketchfabId: "4dc3b70ebdd94e48b4b964c11ba24ea1",
-    title: "MODI",
-    author: "GameInstitute",
-    url: "https://sketchfab.com/3d-models/modi-4dc3b70ebdd94e48b4b964c11ba24ea1",
+    sketchfabId: "255ceb8d811c46358d9026668d1985e7",
+    title: "Narendra Damodardas Modi",
+    author: "Krishna Parajuli",
+    url: "https://sketchfab.com/3d-models/narendra-damodardas-modi-255ceb8d811c46358d9026668d1985e7",
     targetHeight: 2.1,
   },
   {

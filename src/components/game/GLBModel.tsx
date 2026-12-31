@@ -1,6 +1,7 @@
 "use client";
 
 import { useAnimations, useGLTF } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
 import React, { Component, Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { AnimationState } from "@/types/game";
@@ -84,6 +85,31 @@ function GLBInner({
       };
     }
   }, [actions, animState]);
+
+  useFrame(({ clock }, dt) => {
+    const g = groupRef.current;
+    if (!g) return;
+    const t = clock.getElapsedTime();
+    let targetRotZ = 0;
+    let targetRotX = 0;
+    let targetY = yOffset;
+
+    if (animState === "kick") {
+      targetRotZ = 0.35;
+      targetRotX = -0.25;
+      targetY = yOffset + 0.18;
+    } else if (animState === "run") {
+      targetY = yOffset + Math.abs(Math.sin(t * 12)) * 0.08;
+      targetRotX = 0.08;
+    } else if (animState === "fall" || animState === "hit") {
+      targetRotX = -0.5;
+    }
+
+    const r = Math.min(1, dt * 18);
+    g.position.y = THREE.MathUtils.lerp(g.position.y, targetY, r);
+    g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, targetRotX, r);
+    g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, targetRotZ, r);
+  });
 
   return (
     <group ref={groupRef} position={[0, yOffset, 0]} rotation={[0, rotationY, 0]}>
