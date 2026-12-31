@@ -627,10 +627,6 @@ export class GameSimulation {
       audioCat = "double_kick";
     }
     memeAudio.play(audioCat, callout);
-    memeAudio.play("rival_knockback");
-    if (this.combo >= 4) {
-      memeAudio.play("crowd_reaction");
-    }
 
     this.callbacks.onHudSync?.();
   }

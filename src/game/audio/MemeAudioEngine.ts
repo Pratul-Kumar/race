@@ -23,19 +23,6 @@ const MP3_PATHS: Partial<Record<AudioCategory, string>> = {
   credits: "/credit seen.mp3",
 };
 
-const VOICE_CATEGORIES = new Set<AudioCategory>([
-  "combo_kick",
-  "perfect_kick",
-  "counter_kick",
-  "boss_kick",
-  "boss_intro",
-  "victory",
-  "defeat",
-  "player_kicked",
-  "crowd_reaction",
-  "credits",
-]);
-
 const PRIORITY_MAP: Record<AudioCategory, number> = {
   boss_kick: 100,
   boss_intro: 98,
@@ -63,13 +50,16 @@ const PRIORITY_MAP: Record<AudioCategory, number> = {
 };
 
 const COOLDOWN_MS: Partial<Record<AudioCategory, number>> = {
-  normal_kick: 140,
-  rival_knockback: 180,
-  coin: 80,
+  normal_kick: 200,
+  rival_knockback: 250,
+  coin: 120,
   dodge: 750,
-  jump: 180,
-  crowd_reaction: 1400,
+  jump: 220,
+  crowd_reaction: 1800,
 };
+
+// Strict 1-second pause after any MP3 clip finishes before the next can start
+const POST_CLIP_PAUSE_MS = 1000;
 
 class MemeAudioEngine {
   private ctx: AudioContext | null = null;
@@ -91,10 +81,11 @@ class MemeAudioEngine {
   private listeners: Set<AudioEventListener> = new Set();
   private recentEvents: AudioEventRecord[] = [];
 
-  // Layer 4: Strict voice lock & queue so meme voice clips never overlap
-  private activeVoiceEl: HTMLAudioElement | null = null;
-  private voiceQueue: { src: string; volume: number }[] = [];
-  private isVoiceLocked = false;
+  // Strict single-channel audio lock: only 1 clip plays at a time, then 1s pause
+  private activeClipEl: HTMLAudioElement | null = null;
+  private pendingClip: { src: string; volume: number } | null = null;
+  private isClipLocked = false;
+  private pauseTimer: ReturnType<typeof setTimeout> | null = null;
   private mp3Cache: Map<string, HTMLAudioElement> = new Map();
 
   public updateSettings(next: AudioSettings): void {
@@ -102,11 +93,23 @@ class MemeAudioEngine {
     if (this.settings.muted || !this.settings.musicEnabled) {
       this.stopMusic();
     }
-    if (this.settings.muted && this.activeVoiceEl) {
-      this.activeVoiceEl.pause();
-      this.isVoiceLocked = false;
-      this.voiceQueue = [];
+    if (this.settings.muted) {
+      this.resetAudioQueue();
     }
+  }
+
+  private resetAudioQueue(): void {
+    if (this.activeClipEl) {
+      this.activeClipEl.pause();
+      this.activeClipEl.currentTime = 0;
+      this.activeClipEl = null;
+    }
+    if (this.pauseTimer) {
+      clearTimeout(this.pauseTimer);
+      this.pauseTimer = null;
+    }
+    this.pendingClip = null;
+    this.isClipLocked = false;
   }
 
   public unlock(): void {
@@ -127,7 +130,6 @@ class MemeAudioEngine {
     if (this.ctx && this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
     }
-    // Pre-warm MP3 cache once on user gesture
     if (typeof Audio !== "undefined" && this.mp3Cache.size === 0) {
       for (const path of new Set(Object.values(MP3_PATHS))) {
         if (!path) continue;
@@ -136,7 +138,7 @@ class MemeAudioEngine {
           el.preload = "auto";
           this.mp3Cache.set(path, el);
         } catch {
-          // Ignore in headless/non-audio environments
+          // Ignore in headless environments
         }
       }
     }
@@ -157,7 +159,7 @@ class MemeAudioEngine {
 
   public play(category: AudioCategory, callout?: string): boolean {
     const now = Date.now();
-    const cooldown = COOLDOWN_MS[category] ?? 90;
+    const cooldown = COOLDOWN_MS[category] ?? 120;
     const prev = this.lastPlayedAt.get(category) ?? 0;
     if (now - prev < cooldown) {
       return false;
@@ -165,7 +167,7 @@ class MemeAudioEngine {
 
     const priority = PRIORITY_MAP[category] ?? 40;
     if (
-      now - this.lastPriorityPlayed.time < 90 &&
+      now - this.lastPriorityPlayed.time < 120 &&
       priority < this.lastPriorityPlayed.priority
     ) {
       return false;
@@ -193,28 +195,15 @@ class MemeAudioEngine {
       Math.min(1, this.settings.masterVolume * this.settings.sfxVolume)
     );
 
-    // Layer 3 & 4: Play uploaded MP3 if mapped
+    // Play at most ONE MP3 clip at a time, followed by a strict 1-second pause
     const mp3Path = MP3_PATHS[category];
     if (mp3Path && typeof Audio !== "undefined") {
-      if (VOICE_CATEGORIES.has(category)) {
-        // Also play crisp kick thud for kick voice stingers
-        if (
-          category === "combo_kick" ||
-          category === "perfect_kick" ||
-          category === "counter_kick" ||
-          category === "boss_kick"
-        ) {
-          this.playSfxClip("/punch-gaming-sound-effect-hd_RzlG1GE.mp3", vol);
-        }
-        this.enqueueVoiceClip(mp3Path, vol);
-      } else {
-        this.playSfxClip(mp3Path, vol * 0.85);
-      }
+      this.enqueueSingleClip(mp3Path, vol);
       return true;
     }
 
-    // Fallback / synthesized crisp SFX (countdown, jump, coin, chai_turbo, etc.)
-    if (!this.ctx) return true;
+    // Subtle synthesized SFX only when not overlapping an active MP3 clip
+    if (!this.ctx || this.isClipLocked) return true;
     try {
       this.synthesizeCategory(category, vol);
     } catch {
@@ -223,53 +212,46 @@ class MemeAudioEngine {
     return true;
   }
 
-  private playSfxClip(path: string, volume: number): void {
+  private enqueueSingleClip(path: string, volume: number): void {
+    if (this.isClipLocked) {
+      // Keep only the latest single pending clip while locked
+      this.pendingClip = { src: path, volume };
+      return;
+    }
+    this.playLockedClip(path, volume);
+  }
+
+  private playLockedClip(path: string, volume: number): void {
+    this.isClipLocked = true;
     try {
       const el = new Audio(encodeURI(path));
       el.volume = Math.max(0, Math.min(1, volume));
-      el.play().catch(() => {});
-    } catch {
-      // Ignore autoplay/headless errors
-    }
-  }
+      this.activeClipEl = el;
 
-  private enqueueVoiceClip(path: string, volume: number): void {
-    // Cap queue to 2 items so stale voices don't pile up
-    if (this.voiceQueue.length >= 2) {
-      this.voiceQueue.shift();
-    }
-    this.voiceQueue.push({ src: path, volume });
-    if (!this.isVoiceLocked) {
-      this.drainVoiceQueue();
-    }
-  }
-
-  private drainVoiceQueue(): void {
-    const next = this.voiceQueue.shift();
-    if (!next) {
-      this.isVoiceLocked = false;
-      this.activeVoiceEl = null;
-      return;
-    }
-    this.isVoiceLocked = true;
-    try {
-      const el = new Audio(encodeURI(next.src));
-      el.volume = Math.max(0, Math.min(1, next.volume));
-      this.activeVoiceEl = el;
-      const unlockAndNext = () => {
-        this.isVoiceLocked = false;
-        this.activeVoiceEl = null;
-        this.drainVoiceQueue();
+      const scheduleNextAfterPause = () => {
+        this.activeClipEl = null;
+        if (this.pauseTimer) clearTimeout(this.pauseTimer);
+        // Wait 1 full second after audio finishes before playing next clip
+        this.pauseTimer = setTimeout(() => {
+          this.pauseTimer = null;
+          this.isClipLocked = false;
+          const next = this.pendingClip;
+          this.pendingClip = null;
+          if (next && !this.settings.muted && this.settings.sfxEnabled) {
+            this.playLockedClip(next.src, next.volume);
+          }
+        }, POST_CLIP_PAUSE_MS);
       };
-      el.onended = unlockAndNext;
-      el.onerror = unlockAndNext;
-      el.play().catch(unlockAndNext);
+
+      el.onended = scheduleNextAfterPause;
+      el.onerror = scheduleNextAfterPause;
+      el.play().catch(scheduleNextAfterPause);
     } catch {
-      this.isVoiceLocked = false;
+      this.isClipLocked = false;
+      this.activeClipEl = null;
     }
   }
 
-  // Layer 1 (Desi Dhol/Synth Loop) + Layer 2 (Proximity-faded DJ Truck Bass)
   public startMusic(): void {
     if (this.isMusicPlaying) return;
     if (this.settings.muted || !this.settings.musicEnabled) return;
@@ -294,11 +276,9 @@ class MemeAudioEngine {
       const bassNotes = [110, 110, 146.83, 130.81, 110, 164.81, 146.83, 130.81];
       const leadNotes = [440, 0, 523.25, 587.33, 0, 659.25, 587.33, 523.25];
 
-      // Dhol kick on 0, 3, 4, 6
       if (step === 0 || step === 3 || step === 4 || step === 6) {
         this.playTone(135, 52, 0.11, "sine", vol * 1.15);
       }
-      // Bass pulse
       this.playTone(
         bassNotes[step],
         bassNotes[step] * 0.96,
@@ -306,13 +286,11 @@ class MemeAudioEngine {
         "triangle",
         vol * 0.7
       );
-      // Peppy desi synth melody
       const lead = leadNotes[step];
       if (lead > 0) {
         this.playTone(lead, lead * 1.02, 0.09, "square", vol * 0.2);
       }
 
-      // Layer 2: Proximity-faded heavy DJ truck sub-bass
       if (this.djProximity > 0.08 && step % 2 === 0) {
         const djVol =
           this.settings.masterVolume *
@@ -345,7 +323,6 @@ class MemeAudioEngine {
         this.playTone(784, 1046.5, 0.28, "triangle", vol * 0.7);
         break;
       case "chai_turbo":
-        // Boost whoosh
         this.playNoiseBurst(0.28, vol * 0.45);
         this.playTone(280, 960, 0.26, "sine", vol * 0.5);
         break;
@@ -378,7 +355,6 @@ class MemeAudioEngine {
         this.playTone(620, 820, 0.06, "sine", vol * 0.3);
         break;
       default:
-        this.playTone(300, 150, 0.16, "triangle", vol * 0.45);
         break;
     }
   }
