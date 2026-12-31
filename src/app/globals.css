@@ -52,5 +52,5 @@ body {
 }
 
 .animate-callout {
-  animation: calloutPulse 1.15s ease-out forwards;
+  animation: calloutPulse 0.65s ease-out forwards;
 }

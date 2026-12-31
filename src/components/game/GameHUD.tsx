@@ -217,21 +217,21 @@ export function GameHUD() {
         </div>
       </div>
 
-      {/* Center Countdown / Boss Cutaway / Floating Combo Popups */}
-      <div className="flex flex-col items-center justify-center gap-2">
+      {/* Upper-Third Countdown / Boss Cutaway / Compact Fast-Fading Callout */}
+      <div className="flex flex-col items-center justify-start gap-2 pt-1">
         {hud.bossIntroActive && (
-          <div className="animate-pop-in rounded-3xl border-4 border-rose-500 bg-slate-950/90 px-8 py-4 text-center shadow-2xl">
-            <div className="text-xs font-black uppercase tracking-widest text-rose-400">
+          <div className="animate-pop-in rounded-2xl border-2 border-rose-500 bg-slate-950/90 px-6 py-3 text-center shadow-2xl">
+            <div className="text-[11px] font-black uppercase tracking-widest text-rose-400">
               Boss Cutaway Intro
             </div>
-            <div className="text-3xl font-black text-white sm:text-4xl">
+            <div className="text-2xl font-black text-white sm:text-3xl">
               {BOSS_CHALLENGE_CONFIG.name}
             </div>
           </div>
         )}
 
         {!hud.bossIntroActive && hud.countdown > 0 && (
-          <div className="animate-pop-in text-7xl font-black italic text-amber-300 drop-shadow-[0_6px_24px_rgba(249,115,22,0.9)]">
+          <div className="animate-pop-in text-6xl font-black italic text-amber-300 drop-shadow-[0_6px_24px_rgba(249,115,22,0.9)]">
             {hud.countdown}
           </div>
         )}
@@ -240,12 +240,14 @@ export function GameHUD() {
           <div
             key={hud.calloutId}
             data-testid="meme-callout"
-            className="animate-callout rounded-2xl border-2 border-yellow-300 bg-gradient-to-r from-orange-500 via-rose-500 to-amber-500 px-6 py-2 text-center text-xl font-black uppercase tracking-wider text-white shadow-2xl sm:text-3xl"
+            className="animate-callout rounded-xl border border-yellow-300/90 bg-gradient-to-r from-orange-500/95 via-rose-500/95 to-amber-500/95 px-4 py-1 text-center text-sm font-black uppercase tracking-wider text-white shadow-lg sm:text-base"
           >
             {hud.calloutText}
           </div>
         )}
       </div>
+
+      <div className="flex-1" />
 
       {/* Bottom Desktop Hint */}
       <div className="hidden justify-center sm:flex">

@@ -2,7 +2,8 @@
 
 import { Html } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import * as THREE from "three";
 import { ProceduralCharacterMesh } from "@/components/game/ProceduralCharacterMesh";
 import { getCharacterById } from "@/game/characters/characterRoster";
 import type { GameSimulation } from "@/game/engine/GameSimulation";
@@ -73,6 +74,80 @@ function RivalUnit({ rival }: { rival: RivalEntity }) {
   );
 }
 
+function SpinningPickup({ c }: { c: CollectibleEntity }) {
+  const ref = useRef<THREE.Group>(null);
+
+  useFrame(({ clock }) => {
+    if (!ref.current) return;
+    const t = clock.getElapsedTime();
+    ref.current.rotation.y = t * 3.6 + c.id * 0.5;
+    ref.current.position.y = c.y + Math.sin(t * 4.5 + c.id) * 0.14;
+  });
+
+  if (c.kind === "shield") {
+    return (
+      <group ref={ref} position={[c.x, c.y, c.z]}>
+        <mesh>
+          <torusGeometry args={[0.45, 0.14, 10, 18]} />
+          <meshStandardMaterial
+            color="#38bdf8"
+            emissive="#0ea5e9"
+            emissiveIntensity={1.2}
+          />
+        </mesh>
+        <mesh>
+          <sphereGeometry args={[0.26, 10, 10]} />
+          <meshBasicMaterial color="#bae6fd" transparent opacity={0.45} />
+        </mesh>
+      </group>
+    );
+  }
+  if (c.kind === "chai_turbo") {
+    return (
+      <group ref={ref} position={[c.x, c.y, c.z]}>
+        <mesh>
+          <cylinderGeometry args={[0.32, 0.22, 0.55, 12]} />
+          <meshStandardMaterial
+            color="#f97316"
+            emissive="#fb923c"
+            emissiveIntensity={1.2}
+          />
+        </mesh>
+        <mesh position={[0, 0.42, 0]}>
+          <sphereGeometry args={[0.2, 10, 10]} />
+          <meshBasicMaterial color="#fef08a" />
+        </mesh>
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.48, 0.04, 8, 16]} />
+          <meshBasicMaterial color="#fde047" transparent opacity={0.65} />
+        </mesh>
+      </group>
+    );
+  }
+  return (
+    <group ref={ref} position={[c.x, c.y, c.z]}>
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
+        {c.kind === "ladoo" ? (
+          <sphereGeometry args={[0.36, 12, 12]} />
+        ) : (
+          <cylinderGeometry args={[0.36, 0.36, 0.12, 16]} />
+        )}
+        <meshStandardMaterial
+          color={c.kind === "ladoo" ? "#fb923c" : "#facc15"}
+          emissive={c.kind === "ladoo" ? "#f97316" : "#eab308"}
+          emissiveIntensity={1.0}
+          metalness={0.55}
+          roughness={0.25}
+        />
+      </mesh>
+      <mesh>
+        <torusGeometry args={[0.44, 0.03, 6, 16]} />
+        <meshBasicMaterial color="#fef08a" transparent opacity={0.5} />
+      </mesh>
+    </group>
+  );
+}
+
 export function RivalManager({ simRef }: RivalManagerProps) {
   const [rivals, setRivals] = useState<RivalEntity[]>([]);
   const [collectibles, setCollectibles] = useState<CollectibleEntity[]>([]);
@@ -106,61 +181,9 @@ export function RivalManager({ simRef }: RivalManagerProps) {
         <RivalUnit key={r.id} rival={r} />
       ))}
 
-      {collectibles.map((c) => {
-        if (c.kind === "shield") {
-          return (
-            <mesh
-              key={c.id}
-              position={[c.x, c.y, c.z]}
-              rotation={[0, c.z * 0.2, 0]}
-            >
-              <torusGeometry args={[0.45, 0.14, 10, 18]} />
-              <meshStandardMaterial
-                color="#38bdf8"
-                emissive="#0284c7"
-                emissiveIntensity={0.75}
-              />
-            </mesh>
-          );
-        }
-        if (c.kind === "chai_turbo") {
-          return (
-            <group key={c.id} position={[c.x, c.y, c.z]}>
-              <mesh>
-                <cylinderGeometry args={[0.32, 0.22, 0.55, 12]} />
-                <meshStandardMaterial
-                  color="#f97316"
-                  emissive="#ea580c"
-                  emissiveIntensity={0.75}
-                />
-              </mesh>
-              <mesh position={[0, 0.42, 0]}>
-                <sphereGeometry args={[0.18, 8, 8]} />
-                <meshStandardMaterial color="#fef08a" emissive="#fde047" />
-              </mesh>
-            </group>
-          );
-        }
-        return (
-          <mesh
-            key={c.id}
-            position={[c.x, c.y, c.z]}
-            rotation={[0, c.z * 0.3, 0]}
-          >
-            {c.kind === "ladoo" ? (
-              <sphereGeometry args={[0.38, 10, 10]} />
-            ) : (
-              <cylinderGeometry args={[0.35, 0.35, 0.12, 12]} />
-            )}
-            <meshStandardMaterial
-              color={c.kind === "ladoo" ? "#f97316" : "#facc15"}
-              emissive={c.kind === "ladoo" ? "#ea580c" : "#eab308"}
-              emissiveIntensity={0.45}
-              metalness={0.5}
-            />
-          </mesh>
-        );
-      })}
+      {collectibles.map((c) => (
+        <SpinningPickup key={c.id} c={c} />
+      ))}
 
       {bossPos.active && (
         <group position={[bossPos.x, 0, bossPos.z]}>

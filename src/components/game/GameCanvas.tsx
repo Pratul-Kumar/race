@@ -1,11 +1,13 @@
 "use client";
 
 import { Canvas, useThree } from "@react-three/fiber";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { GameScene } from "@/components/game/GameScene";
+import { Highway } from "@/components/game/Highway";
 import { ProceduralCharacterMesh } from "@/components/game/ProceduralCharacterMesh";
 import { getCharacterById } from "@/game/characters/characterRoster";
+import type { GameSimulation } from "@/game/engine/GameSimulation";
 import { getEnvironmentById } from "@/game/environments/environmentConfigs";
 import { useGameStore } from "@/store/gameStore";
 
@@ -15,7 +17,6 @@ function ShowcaseCamera({ angle }: { angle: ShowcaseAngle }) {
   const { camera } = useThree();
 
   useEffect(() => {
-    if (!angle) return;
     if (angle === "front") {
       camera.position.set(0, 1.35, -3.5);
       camera.lookAt(0, 1.08, 0);
@@ -28,6 +29,10 @@ function ShowcaseCamera({ angle }: { angle: ShowcaseAngle }) {
     } else if (angle === "kick") {
       camera.position.set(2.5, 1.35, -2.5);
       camera.lookAt(0, 1.05, 0);
+    } else {
+      // Menu camera: fit whole character + street scene behind it
+      camera.position.set(0.9, 1.65, 5.2);
+      camera.lookAt(-0.4, 1.15, -6);
     }
   }, [angle, camera]);
 
@@ -39,45 +44,48 @@ function MenuBackgroundScene({ showcaseAngle }: { showcaseAngle: ShowcaseAngle }
   const selectedEnvironment = useGameStore((s) => s.selectedEnvironment);
   const character = getCharacterById(selectedCharacter);
   const env = getEnvironmentById(selectedEnvironment);
+  const menuSimRef = useRef<GameSimulation | null>(null);
 
   return (
     <>
-      <color attach="background" args={[env.skyTopColor]} />
-      <fog attach="fog" args={[env.fogColor, 18, 60]} />
-      <hemisphereLight args={[env.skyTopColor, env.groundColor, 0.7]} />
-      <ambientLight intensity={0.55} />
+      <color attach="background" args={["#f97316"]} />
+      <fog attach="fog" args={["#fb923c", 48, 155]} />
+      <hemisphereLight args={["#fed7aa", "#475569", 0.95]} />
+      <ambientLight intensity={0.45} />
       <directionalLight
-        position={[6, 12, 8]}
-        intensity={1.35}
+        color="#fff7ed"
+        position={[12, 24, 18]}
+        intensity={1.55}
         castShadow
         shadow-mapSize={[1024, 1024]}
-        shadow-bias={-0.0005}
+        shadow-bias={-0.0004}
       />
-      {/* Subtle rim light */}
-      <directionalLight position={[-6, 5, -8]} intensity={0.85} color="#fde68a" />
+      <directionalLight position={[-10, 8, -16]} intensity={0.9} color="#fde68a" />
 
       <ShowcaseCamera angle={showcaseAngle} />
 
-      {/* Ground */}
-      <mesh
-        position={[0, -0.02, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        receiveShadow
-      >
-        <planeGeometry args={[60, 60]} />
-        <meshStandardMaterial color={env.roadColor} roughness={0.9} />
-      </mesh>
-      <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[0.25, 40]} />
-        <meshStandardMaterial color={env.laneMarkingColor} />
-      </mesh>
+      {/* Full Street Scene behind Menu */}
+      {!showcaseAngle ? (
+        <Highway simRef={menuSimRef} environment={env} />
+      ) : (
+        <>
+          <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+            <planeGeometry args={[60, 60]} />
+            <meshStandardMaterial color={env.roadColor} roughness={0.9} />
+          </mesh>
+          <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[0.25, 40]} />
+            <meshStandardMaterial color={env.laneMarkingColor} />
+          </mesh>
+        </>
+      )}
 
-      <group position={[0, 0, 0]}>
+      <group position={[showcaseAngle ? 0 : 0.75, 0, showcaseAngle ? 0 : -0.6]}>
         <ProceduralCharacterMesh
           character={character}
           animState={showcaseAngle === "kick" ? "kick" : "idle"}
           freezeKickAt={showcaseAngle === "kick" ? 0.45 : undefined}
-          scale={showcaseAngle ? 1.0 : 1.35}
+          scale={1.0}
           spinOnIdle={!showcaseAngle}
         />
       </group>
@@ -108,7 +116,7 @@ export function GameCanvas({
       <Canvas
         shadows={qualityLevel !== "low" ? "soft" : false}
         dpr={dpr}
-        camera={{ position: [0, 3.2, 6.5], fov: 50, near: 0.2, far: 220 }}
+        camera={{ position: [0.9, 1.65, 5.2], fov: 50, near: 0.2, far: 220 }}
         gl={{
           antialias: qualityLevel !== "low",
           powerPreference: "high-performance",
