@@ -958,9 +958,7 @@ export class GameSimulation {
     const lanes: LaneIndex[] = [0, 1, 2, 3];
     const lane = lanes[Math.floor(Math.random() * lanes.length)];
     const rivalPool: CharacterId[] =
-      this.character.id === "rahul"
-        ? ["modi", "kejri", "yogi", "lalu"]
-        : ["rahul", "rahul", "kejri", "yogi", "mamata"];
+      this.character.id === "rahul" ? ["modi"] : ["rahul"];
     const charId = rivalPool[Math.floor(Math.random() * rivalPool.length)];
     const cfg = getCharacterById(charId);
 

@@ -65,8 +65,8 @@ export const MISSIONS: MissionConfig[] = [
 
 export const BOSS_CHALLENGE_CONFIG: BossConfig = {
   id: "boss_rahul",
-  name: "Super Rival Rahul Ji",
-  title: "Bharat Jodo Mega Boss",
+  name: "Super Rival RaGa Ji",
+  title: "Jodo Highway Mega Boss",
   characterId: "rahul",
   maxHealth: 100,
   speedFactor: 1.0,

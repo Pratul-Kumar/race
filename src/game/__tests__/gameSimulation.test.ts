@@ -17,23 +17,16 @@ describe("GameSimulation Core Gameplay", () => {
     });
   });
 
-  it("supports Modi Ji, Rahul Ji, Motorcycle, and Vehicle movement classes", () => {
+  it("supports NaMo 56 Ji and RaGa Express parody characters", () => {
     const modi = getCharacterById("modi");
     const rahul = getCharacterById("rahul");
-    const yogi = getCharacterById("yogi");
-    const kejri = getCharacterById("kejri");
 
+    expect(modi.name).toBe("NaMo 56 Ji");
+    expect(rahul.name).toBe("RaGa Express");
     expect(modi.movementClass).toBe("runner");
     expect(rahul.movementClass).toBe("runner");
-    expect(yogi.movementClass).toBe("motorcycle");
-    expect(kejri.movementClass).toBe("vehicle");
-    expect(CHARACTER_ROSTER.length).toBeGreaterThanOrEqual(7);
+    expect(CHARACTER_ROSTER.length).toBe(2);
     expect(ENVIRONMENTS.length).toBe(5);
-
-    const simVehicle = new GameSimulation("kejri", "delhi", "endless", "m1_kick_5", {
-      skipCountdown: true,
-    });
-    expect(simVehicle.player.maxHealth).toBe(4);
   });
 
   it("switches lanes smoothly and clamps within 4 lanes (0..3)", () => {
