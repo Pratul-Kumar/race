@@ -1,6 +1,6 @@
 "use client";
 
-import { useAnimations, useGLTF } from "@react-three/drei";
+import { useAnimations, useFBX, useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import React, { Component, Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -37,22 +37,23 @@ class ModelErrorBoundary extends Component<
   }
 }
 
-function GLBInner({
-  url,
+function AnimatedCharacterInner({
+  sourceScene,
+  animations,
   targetHeight,
   animState,
   rotationY = Math.PI,
 }: {
-  url: string;
+  sourceScene: THREE.Object3D;
+  animations: THREE.AnimationClip[];
   targetHeight: number;
   animState?: AnimationState;
   rotationY?: number;
 }) {
   const groupRef = useRef<THREE.Group>(null);
-  const { scene, animations } = useGLTF(url);
 
   const { clonedScene, normScale, xOffset, yOffset, zOffset } = useMemo(() => {
-    const clone = skeletonClone(scene);
+    const clone = skeletonClone(sourceScene);
     clone.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         obj.frustumCulled = false;
@@ -74,7 +75,7 @@ function GLBInner({
       yOffset: -minY,
       zOffset: -center.z * scale,
     };
-  }, [scene, targetHeight]);
+  }, [sourceScene, targetHeight]);
 
   const { actions } = useAnimations(animations, groupRef);
 
@@ -93,16 +94,16 @@ function GLBInner({
     const action = actions[preferred];
     if (action) {
       action.reset().fadeIn(0.15).play();
+      action.setEffectiveTimeScale(animState === "idle" ? 0.25 : 1.15);
       return () => {
         action.fadeOut(0.15);
       };
     }
   }, [actions, animState]);
 
-  useFrame(({ clock }, dt) => {
+  useFrame((_, dt) => {
     const g = groupRef.current;
     if (!g) return;
-    const t = clock.getElapsedTime();
     let targetRotZ = 0;
     let targetRotX = 0;
     let targetY = yOffset;
@@ -111,9 +112,6 @@ function GLBInner({
       targetRotZ = 0.35;
       targetRotX = -0.25;
       targetY = yOffset + 0.18;
-    } else if (animState === "run") {
-      targetY = yOffset + Math.abs(Math.sin(t * 12)) * 0.08;
-      targetRotX = 0.08;
     } else if (animState === "fall" || animState === "hit") {
       targetRotX = -0.5;
     }
@@ -139,6 +137,42 @@ function GLBInner({
   );
 }
 
+function GLBInner(props: {
+  url: string;
+  targetHeight: number;
+  animState?: AnimationState;
+  rotationY?: number;
+}) {
+  const { scene, animations } = useGLTF(props.url);
+  return (
+    <AnimatedCharacterInner
+      sourceScene={scene}
+      animations={animations}
+      targetHeight={props.targetHeight}
+      animState={props.animState}
+      rotationY={props.rotationY}
+    />
+  );
+}
+
+function FBXInner(props: {
+  url: string;
+  targetHeight: number;
+  animState?: AnimationState;
+  rotationY?: number;
+}) {
+  const fbx = useFBX(props.url);
+  return (
+    <AnimatedCharacterInner
+      sourceScene={fbx}
+      animations={fbx.animations ?? []}
+      targetHeight={props.targetHeight}
+      animState={props.animState}
+      rotationY={props.rotationY}
+    />
+  );
+}
+
 interface SafeGLBModelProps {
   url: string;
   targetHeight: number;
@@ -148,6 +182,7 @@ interface SafeGLBModelProps {
 }
 
 const availableModelCache = new Map<string, boolean>([
+  ["/models/modi_run.fbx", true],
   ["/models/modi.glb", true],
   ["/models/rahul.glb", true],
   ["/models/auto.glb", true],
@@ -162,6 +197,7 @@ const availableModelCache = new Map<string, boolean>([
 ]);
 
 if (typeof window !== "undefined") {
+  useFBX.preload("/models/modi_run.fbx");
   useGLTF.preload("/models/modi.glb");
   useGLTF.preload("/models/rahul.glb");
 }
@@ -201,15 +237,26 @@ export function SafeGLBModel({
     return <>{fallback}</>;
   }
 
+  const isFbx = url.toLowerCase().endsWith(".fbx");
+
   return (
     <ModelErrorBoundary fallback={fallback}>
       <Suspense fallback={fallback}>
-        <GLBInner
-          url={url}
-          targetHeight={targetHeight}
-          animState={animState}
-          rotationY={rotationY}
-        />
+        {isFbx ? (
+          <FBXInner
+            url={url}
+            targetHeight={targetHeight}
+            animState={animState}
+            rotationY={rotationY}
+          />
+        ) : (
+          <GLBInner
+            url={url}
+            targetHeight={targetHeight}
+            animState={animState}
+            rotationY={rotationY}
+          />
+        )}
       </Suspense>
     </ModelErrorBoundary>
   );

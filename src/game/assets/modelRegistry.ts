@@ -13,7 +13,7 @@ export interface SketchfabModelEntry {
 export const SKETCHFAB_MODELS: SketchfabModelEntry[] = [
   {
     key: "modi",
-    localPath: "/models/modi.glb",
+    localPath: "/models/modi_run.fbx",
     sketchfabId: "255ceb8d811c46358d9026668d1985e7",
     title: "Narendra Damodardas Modi",
     author: "Krishna Parajuli",
