@@ -1,0 +1,241 @@
+"use client";
+
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import { GameCamera } from "@/components/game/GameCamera";
+import { Highway } from "@/components/game/Highway";
+import { ProceduralCharacterMesh } from "@/components/game/ProceduralCharacterMesh";
+import { RivalManager } from "@/components/game/RivalManager";
+import { TrafficManager } from "@/components/game/TrafficManager";
+import { getCharacterById } from "@/game/characters/characterRoster";
+import { GameSimulation } from "@/game/engine/GameSimulation";
+import { getEnvironmentById } from "@/game/environments/environmentConfigs";
+import { useGameStore } from "@/store/gameStore";
+import type { AnimationState } from "@/types/game";
+
+export type GameInputAction =
+  | "left"
+  | "right"
+  | "jump"
+  | "slide"
+  | "kick"
+  | "pause";
+
+const inputListeners = new Set<(action: GameInputAction) => void>();
+
+export function dispatchGameInput(action: GameInputAction): void {
+  inputListeners.forEach((fn) => fn(action));
+}
+
+export function GameScene() {
+  const screen = useGameStore((s) => s.screen);
+  const selectedCharacter = useGameStore((s) => s.selectedCharacter);
+  const selectedEnvironment = useGameStore((s) => s.selectedEnvironment);
+  const selectedMode = useGameStore((s) => s.selectedMode);
+  const selectedMissionId = useGameStore((s) => s.selectedMissionId);
+  const runId = useGameStore((s) => s.runId);
+  const qualityLevel = useGameStore((s) => s.saveData.qualityLevel);
+  const updateHud = useGameStore((s) => s.updateHud);
+  const finishRun = useGameStore((s) => s.finishRun);
+  const pauseGame = useGameStore((s) => s.pauseGame);
+  const resumeGame = useGameStore((s) => s.resumeGame);
+
+  const character = getCharacterById(selectedCharacter);
+  const environment = getEnvironmentById(selectedEnvironment);
+
+  const simRef = useRef<GameSimulation | null>(null);
+  const playerGroupRef = useRef<THREE.Group>(null);
+  const [animState, setAnimState] = useState<AnimationState>("run");
+  const [leanAngle, setLeanAngle] = useState(0);
+
+  // Initialize / Reset simulation when runId changes
+  useEffect(() => {
+    const sim = new GameSimulation(
+      selectedCharacter,
+      selectedEnvironment,
+      selectedMode,
+      selectedMissionId,
+      {
+        onHudSync: () => {
+          updateHud({
+            score: Math.floor(sim.score),
+            distance: Math.floor(sim.distance),
+            timeRemaining: sim.timeRemaining,
+            elapsedTime: sim.elapsedTime,
+            kicks: sim.kicks,
+            dodges: sim.dodges,
+            combo: sim.combo,
+            maxCombo: sim.maxCombo,
+            health: sim.player.health,
+            maxHealth: sim.player.maxHealth,
+            bossHealth: sim.boss.health,
+            bossMaxHealth: sim.boss.maxHealth,
+            calloutText: sim.calloutText,
+            calloutId: sim.calloutId,
+            missionProgress: sim.getMissionProgress(),
+            missionTarget: sim.mission.targetValue,
+          });
+        },
+        onFinish: (result) => {
+          finishRun(result);
+        },
+      }
+    );
+    simRef.current = sim;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runId]);
+
+  // Subscribe to keyboard & mobile inputs
+  useEffect(() => {
+    const handleAction = (action: GameInputAction) => {
+      const currentScreen = useGameStore.getState().screen;
+      if (action === "pause") {
+        if (currentScreen === "playing") pauseGame();
+        else if (currentScreen === "paused") resumeGame();
+        return;
+      }
+      if (currentScreen !== "playing" || !simRef.current) return;
+
+      switch (action) {
+        case "left":
+          simRef.current.moveLeft();
+          break;
+        case "right":
+          simRef.current.moveRight();
+          break;
+        case "jump":
+          simRef.current.jump();
+          break;
+        case "slide":
+          simRef.current.slide();
+          break;
+        case "kick":
+          simRef.current.triggerKick();
+          break;
+      }
+    };
+
+    inputListeners.add(handleAction);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const activeTag = document.activeElement?.tagName.toLowerCase();
+      if (
+        activeTag === "input" ||
+        activeTag === "textarea" ||
+        activeTag === "select"
+      ) {
+        return;
+      }
+
+      const currentScreen = useGameStore.getState().screen;
+      if (currentScreen !== "playing" && currentScreen !== "paused") return;
+
+      if (
+        [
+          "ArrowLeft",
+          "ArrowRight",
+          "ArrowUp",
+          "ArrowDown",
+          "Space",
+          " ",
+        ].includes(e.key)
+      ) {
+        e.preventDefault();
+      }
+
+      switch (e.key) {
+        case "ArrowLeft":
+        case "a":
+        case "A":
+          handleAction("left");
+          break;
+        case "ArrowRight":
+        case "d":
+        case "D":
+          handleAction("right");
+          break;
+        case "ArrowUp":
+        case "w":
+        case "W":
+          handleAction("jump");
+          break;
+        case "ArrowDown":
+        case "s":
+        case "S":
+          handleAction("slide");
+          break;
+        case " ":
+        case "Spacebar":
+          handleAction("kick");
+          break;
+        case "Escape":
+          handleAction("pause");
+          break;
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown, { passive: false });
+    return () => {
+      inputListeners.delete(handleAction);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [pauseGame, resumeGame]);
+
+  // Main simulation tick
+  useFrame((_, dt) => {
+    const sim = simRef.current;
+    if (!sim) return;
+
+    if (screen === "playing") {
+      sim.update(dt);
+    }
+
+    if (playerGroupRef.current) {
+      playerGroupRef.current.position.set(
+        sim.player.x,
+        sim.player.y,
+        sim.player.z
+      );
+      // Blink slightly when invulnerable after hit
+      playerGroupRef.current.visible =
+        sim.player.invulnTimer <= 0 ||
+        Math.floor(sim.player.invulnTimer * 16) % 2 === 0;
+    }
+
+    if (sim.player.animState !== animState) {
+      setAnimState(sim.player.animState);
+    }
+    if (Math.abs(sim.player.leanAngle - leanAngle) > 0.02) {
+      setLeanAngle(sim.player.leanAngle);
+    }
+  });
+
+  return (
+    <>
+      <color attach="background" args={[environment.skyBottomColor]} />
+      <fog attach="fog" args={[environment.fogColor, 35, 130]} />
+
+      <ambientLight color={environment.ambientLightColor} intensity={0.85} />
+      <directionalLight
+        color={environment.sunColor}
+        position={[12, 22, 10]}
+        intensity={1.35}
+        castShadow={qualityLevel !== "low"}
+      />
+
+      <GameCamera simRef={simRef} environment={environment} />
+      <Highway simRef={simRef} environment={environment} />
+      <TrafficManager simRef={simRef} />
+      <RivalManager simRef={simRef} />
+
+      <group ref={playerGroupRef}>
+        <ProceduralCharacterMesh
+          character={character}
+          animState={animState}
+          leanAngle={leanAngle}
+        />
+      </group>
+    </>
+  );
+}
