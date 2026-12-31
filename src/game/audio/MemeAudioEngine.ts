@@ -6,18 +6,57 @@ import type {
 
 type AudioEventListener = (event: AudioEventRecord) => void;
 
+const MP3_PATHS: Partial<Record<AudioCategory, string>> = {
+  normal_kick: "/punch-gaming-sound-effect-hd_RzlG1GE.mp3",
+  powerful_kick: "/punch-gaming-sound-effect-hd_RzlG1GE.mp3",
+  double_kick: "/punch-gaming-sound-effect-hd_RzlG1GE.mp3",
+  combo_kick: "/maja-aaya.mp3",
+  perfect_kick: "/maja-aaya.mp3",
+  counter_kick: "/maja-aaya.mp3",
+  boss_kick: "/rahul gandhi khatam audio.mp3",
+  victory: "/rahul gandhi khatam audio.mp3",
+  player_kicked: "/when some npc kick main char.mp3",
+  collision: "/shocked-sound-effect.mp3",
+  defeat: "/when player died.mp3",
+  boss_intro: "/something unexpted happedn.mp3",
+  crowd_reaction: "/something unexpted happedn.mp3",
+  dodge: "/horn.mp3",
+  credits: "/credit seen.mp3",
+};
+
+const VOICE_CATEGORIES = new Set<AudioCategory>([
+  "combo_kick",
+  "perfect_kick",
+  "counter_kick",
+  "boss_kick",
+  "boss_intro",
+  "victory",
+  "defeat",
+  "player_kicked",
+  "crowd_reaction",
+  "credits",
+]);
+
 const PRIORITY_MAP: Record<AudioCategory, number> = {
   boss_kick: 100,
-  perfect_kick: 90,
+  boss_intro: 98,
+  counter_kick: 96,
   victory: 95,
   defeat: 95,
+  perfect_kick: 90,
+  player_kicked: 88,
   combo_kick: 80,
   powerful_kick: 75,
   double_kick: 75,
+  collision: 70,
   crowd_reaction: 60,
   normal_kick: 50,
   rival_knockback: 45,
-  collision: 70,
+  chai_turbo: 65,
+  shield_pickup: 60,
+  countdown_beep: 55,
+  countdown_go: 70,
+  credits: 70,
   coin: 30,
   jump: 25,
   dodge: 25,
@@ -28,9 +67,9 @@ const COOLDOWN_MS: Partial<Record<AudioCategory, number>> = {
   normal_kick: 140,
   rival_knockback: 180,
   coin: 80,
-  dodge: 200,
+  dodge: 750,
   jump: 180,
-  crowd_reaction: 1200,
+  crowd_reaction: 1400,
 };
 
 class MemeAudioEngine {
@@ -49,13 +88,25 @@ class MemeAudioEngine {
   private musicInterval: ReturnType<typeof setInterval> | null = null;
   private musicStep = 0;
   private isMusicPlaying = false;
+  private djProximity = 0;
   private listeners: Set<AudioEventListener> = new Set();
   private recentEvents: AudioEventRecord[] = [];
+
+  // Layer 4: Strict voice lock & queue so meme voice clips never overlap
+  private activeVoiceEl: HTMLAudioElement | null = null;
+  private voiceQueue: { src: string; volume: number }[] = [];
+  private isVoiceLocked = false;
+  private mp3Cache: Map<string, HTMLAudioElement> = new Map();
 
   public updateSettings(next: AudioSettings): void {
     this.settings = { ...next };
     if (this.settings.muted || !this.settings.musicEnabled) {
       this.stopMusic();
+    }
+    if (this.settings.muted && this.activeVoiceEl) {
+      this.activeVoiceEl.pause();
+      this.isVoiceLocked = false;
+      this.voiceQueue = [];
     }
   }
 
@@ -77,6 +128,19 @@ class MemeAudioEngine {
     if (this.ctx && this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
     }
+    // Pre-warm MP3 cache once on user gesture
+    if (typeof Audio !== "undefined" && this.mp3Cache.size === 0) {
+      for (const path of new Set(Object.values(MP3_PATHS))) {
+        if (!path) continue;
+        try {
+          const el = new Audio(encodeURI(path));
+          el.preload = "auto";
+          this.mp3Cache.set(path, el);
+        } catch {
+          // Ignore in headless/non-audio environments
+        }
+      }
+    }
   }
 
   public subscribe(listener: AudioEventListener): () => void {
@@ -86,6 +150,10 @@ class MemeAudioEngine {
 
   public getRecentEvents(): AudioEventRecord[] {
     return this.recentEvents;
+  }
+
+  public setDjProximity(proximity01: number): void {
+    this.djProximity = Math.max(0, Math.min(1, proximity01));
   }
 
   public play(category: AudioCategory, callout?: string): boolean {
@@ -120,20 +188,89 @@ class MemeAudioEngine {
     }
 
     this.unlock();
-    if (!this.ctx) return true;
 
     const vol = Math.max(
       0.01,
-      this.settings.masterVolume * this.settings.sfxVolume
+      Math.min(1, this.settings.masterVolume * this.settings.sfxVolume)
     );
+
+    // Layer 3 & 4: Play uploaded MP3 if mapped
+    const mp3Path = MP3_PATHS[category];
+    if (mp3Path && typeof Audio !== "undefined") {
+      if (VOICE_CATEGORIES.has(category)) {
+        // Also play crisp kick thud for kick voice stingers
+        if (
+          category === "combo_kick" ||
+          category === "perfect_kick" ||
+          category === "counter_kick" ||
+          category === "boss_kick"
+        ) {
+          this.playSfxClip("/punch-gaming-sound-effect-hd_RzlG1GE.mp3", vol);
+        }
+        this.enqueueVoiceClip(mp3Path, vol);
+      } else {
+        this.playSfxClip(mp3Path, vol * 0.85);
+      }
+      return true;
+    }
+
+    // Fallback / synthesized crisp SFX (countdown, jump, coin, chai_turbo, etc.)
+    if (!this.ctx) return true;
     try {
       this.synthesizeCategory(category, vol);
     } catch {
-      // Fail gracefully if audio node creation fails
+      // Fail gracefully
     }
     return true;
   }
 
+  private playSfxClip(path: string, volume: number): void {
+    try {
+      const el = new Audio(encodeURI(path));
+      el.volume = Math.max(0, Math.min(1, volume));
+      el.play().catch(() => {});
+    } catch {
+      // Ignore autoplay/headless errors
+    }
+  }
+
+  private enqueueVoiceClip(path: string, volume: number): void {
+    // Cap queue to 2 items so stale voices don't pile up
+    if (this.voiceQueue.length >= 2) {
+      this.voiceQueue.shift();
+    }
+    this.voiceQueue.push({ src: path, volume });
+    if (!this.isVoiceLocked) {
+      this.drainVoiceQueue();
+    }
+  }
+
+  private drainVoiceQueue(): void {
+    const next = this.voiceQueue.shift();
+    if (!next) {
+      this.isVoiceLocked = false;
+      this.activeVoiceEl = null;
+      return;
+    }
+    this.isVoiceLocked = true;
+    try {
+      const el = new Audio(encodeURI(next.src));
+      el.volume = Math.max(0, Math.min(1, next.volume));
+      this.activeVoiceEl = el;
+      const unlockAndNext = () => {
+        this.isVoiceLocked = false;
+        this.activeVoiceEl = null;
+        this.drainVoiceQueue();
+      };
+      el.onended = unlockAndNext;
+      el.onerror = unlockAndNext;
+      el.play().catch(unlockAndNext);
+    } catch {
+      this.isVoiceLocked = false;
+    }
+  }
+
+  // Layer 1 (Desi Dhol/Synth Loop) + Layer 2 (Proximity-faded DJ Truck Bass)
   public startMusic(): void {
     if (this.isMusicPlaying) return;
     if (this.settings.muted || !this.settings.musicEnabled) return;
@@ -141,7 +278,6 @@ class MemeAudioEngine {
     this.isMusicPlaying = true;
     this.musicStep = 0;
 
-    // Energetic Indian-arcade dhol & synth bass groove (140 BPM -> ~214ms eighth note)
     this.musicInterval = setInterval(() => {
       if (
         !this.ctx ||
@@ -161,7 +297,7 @@ class MemeAudioEngine {
 
       // Dhol kick on 0, 3, 4, 6
       if (step === 0 || step === 3 || step === 4 || step === 6) {
-        this.playTone(130, 52, 0.11, "sine", vol * 1.15);
+        this.playTone(135, 52, 0.11, "sine", vol * 1.15);
       }
       // Bass pulse
       this.playTone(
@@ -171,17 +307,29 @@ class MemeAudioEngine {
         "triangle",
         vol * 0.7
       );
-      // Peppy melody note
+      // Peppy desi synth melody
       const lead = leadNotes[step];
       if (lead > 0) {
-        this.playTone(lead, lead * 1.02, 0.09, "square", vol * 0.22);
+        this.playTone(lead, lead * 1.02, 0.09, "square", vol * 0.2);
       }
+
+      // Layer 2: Proximity-faded heavy DJ truck sub-bass
+      if (this.djProximity > 0.08 && step % 2 === 0) {
+        const djVol =
+          this.settings.masterVolume *
+          this.settings.musicVolume *
+          this.djProximity *
+          0.45;
+        this.playTone(85, 38, 0.16, "sawtooth", djVol);
+      }
+
       this.musicStep++;
-    }, 200);
+    }, 190);
   }
 
   public stopMusic(): void {
     this.isMusicPlaying = false;
+    this.djProximity = 0;
     if (this.musicInterval) {
       clearInterval(this.musicInterval);
       this.musicInterval = null;
@@ -191,78 +339,47 @@ class MemeAudioEngine {
   private synthesizeCategory(category: AudioCategory, vol: number): void {
     const jitter = 0.93 + Math.random() * 0.14;
     switch (category) {
+      case "countdown_beep":
+        this.playTone(520, 520, 0.14, "sine", vol * 0.55);
+        break;
+      case "countdown_go":
+        this.playTone(784, 1046.5, 0.28, "triangle", vol * 0.7);
+        break;
+      case "chai_turbo":
+        // Boost whoosh
+        this.playNoiseBurst(0.28, vol * 0.45);
+        this.playTone(280, 960, 0.26, "sine", vol * 0.5);
+        break;
+      case "shield_pickup":
+        this.playTone(440, 880, 0.18, "triangle", vol * 0.5);
+        this.playTone(660, 1320, 0.2, "sine", vol * 0.45, 0.06);
+        break;
       case "normal_kick":
-        // Punchy thwack + comedic boing
-        this.playTone(220 * jitter, 65, 0.13, "sawtooth", vol * 0.55);
-        this.playTone(320 * jitter, 640 * jitter, 0.18, "sine", vol * 0.45, 0.04);
-        break;
       case "powerful_kick":
-        // Heavy Dishoom!
-        this.playTone(180 * jitter, 42, 0.24, "sawtooth", vol * 0.75);
-        this.playTone(540 * jitter, 140, 0.2, "square", vol * 0.4, 0.02);
-        this.playNoiseBurst(0.14, vol * 0.45);
-        break;
       case "double_kick":
-        // Rapid dhishum-dhishum
-        this.playTone(240 * jitter, 80, 0.1, "sawtooth", vol * 0.55);
-        this.playTone(290 * jitter, 90, 0.12, "sawtooth", vol * 0.55, 0.1);
-        this.playTone(480, 720, 0.15, "sine", vol * 0.4, 0.14);
+        this.playTone(200 * jitter, 55, 0.18, "sawtooth", vol * 0.65);
         break;
       case "combo_kick":
-        // Rising arcade combo arpeggio
-        this.playTone(330 * jitter, 330, 0.08, "triangle", vol * 0.5);
-        this.playTone(440 * jitter, 440, 0.08, "triangle", vol * 0.5, 0.06);
-        this.playTone(660 * jitter, 880, 0.16, "sine", vol * 0.55, 0.12);
-        break;
       case "perfect_kick":
-        // Crisp ting + heroic chord
-        this.playTone(880, 1320, 0.18, "sine", vol * 0.55);
-        this.playTone(523.25, 523.25, 0.22, "triangle", vol * 0.45, 0.03);
-        this.playTone(659.25, 659.25, 0.22, "triangle", vol * 0.45, 0.05);
-        break;
-      case "boss_kick":
-        // Deep impact + siren sting
-        this.playTone(150, 38, 0.28, "sawtooth", vol * 0.8);
-        this.playTone(720, 960, 0.14, "square", vol * 0.35, 0.04);
-        this.playTone(960, 720, 0.16, "square", vol * 0.35, 0.18);
+      case "counter_kick":
+        this.playTone(440, 880, 0.16, "triangle", vol * 0.55);
+        this.playTone(660, 1320, 0.18, "sine", vol * 0.55, 0.08);
         break;
       case "rival_knockback":
-        // Cartoon slide whistle up-down
         this.playTone(380 * jitter, 1050 * jitter, 0.22, "sine", vol * 0.35);
-        break;
-      case "crowd_reaction":
-        // Synthesized cheer swell
-        this.playNoiseBurst(0.35, vol * 0.35);
-        this.playTone(440, 587.33, 0.25, "triangle", vol * 0.35);
-        break;
-      case "victory":
-        this.playTone(523.25, 523.25, 0.12, "triangle", vol * 0.55);
-        this.playTone(659.25, 659.25, 0.12, "triangle", vol * 0.55, 0.11);
-        this.playTone(783.99, 783.99, 0.14, "triangle", vol * 0.55, 0.22);
-        this.playTone(1046.5, 1046.5, 0.35, "sine", vol * 0.65, 0.34);
-        break;
-      case "defeat":
-        // Sad trombone wah-wah-waaah
-        this.playTone(311.13, 293.66, 0.22, "sawtooth", vol * 0.45);
-        this.playTone(277.18, 261.63, 0.22, "sawtooth", vol * 0.45, 0.24);
-        this.playTone(246.94, 185.0, 0.45, "sawtooth", vol * 0.45, 0.48);
         break;
       case "jump":
         this.playTone(260, 540, 0.14, "sine", vol * 0.4);
-        break;
-      case "dodge":
-        this.playTone(420, 620, 0.09, "triangle", vol * 0.32);
         break;
       case "coin":
         this.playTone(987.77, 987.77, 0.07, "sine", vol * 0.4);
         this.playTone(1318.51, 1318.51, 0.14, "sine", vol * 0.45, 0.06);
         break;
-      case "collision":
-        this.playTone(140, 45, 0.25, "sawtooth", vol * 0.7);
-        this.playNoiseBurst(0.22, vol * 0.5);
-        break;
       case "menu_click":
         this.playTone(620, 820, 0.06, "sine", vol * 0.3);
+        break;
+      default:
+        this.playTone(300, 150, 0.16, "triangle", vol * 0.45);
         break;
     }
   }

@@ -36,6 +36,12 @@ interface HudSnapshot {
   calloutId: number;
   missionProgress: number;
   missionTarget: number;
+  rank: number;
+  speedKmh: number;
+  shieldActive: boolean;
+  turboTimer: number;
+  countdown: number;
+  bossIntroActive: boolean;
 }
 
 interface GameStoreState {
@@ -84,6 +90,12 @@ const INITIAL_HUD: HudSnapshot = {
   calloutId: 0,
   missionProgress: 0,
   missionTarget: 5,
+  rank: 8,
+  speedKmh: 85,
+  shieldActive: false,
+  turboTimer: 0,
+  countdown: 0,
+  bossIntroActive: false,
 };
 
 export const useGameStore = create<GameStoreState>((set, get) => ({

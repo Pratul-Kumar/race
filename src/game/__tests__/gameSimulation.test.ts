@@ -30,48 +30,51 @@ describe("GameSimulation Core Gameplay", () => {
     expect(CHARACTER_ROSTER.length).toBeGreaterThanOrEqual(7);
     expect(ENVIRONMENTS.length).toBe(5);
 
-    const simVehicle = new GameSimulation("kejri", "delhi", "endless", "m1_kick_5");
+    const simVehicle = new GameSimulation("kejri", "delhi", "endless", "m1_kick_5", {
+      skipCountdown: true,
+    });
     expect(simVehicle.player.maxHealth).toBe(4);
   });
 
-  it("switches lanes smoothly and clamps within 3 lanes", () => {
-    const sim = new GameSimulation("modi", "mumbai", "endless", "m1_kick_5");
+  it("switches lanes smoothly and clamps within 4 lanes (0..3)", () => {
+    const sim = new GameSimulation("modi", "mumbai", "endless", "m1_kick_5", {
+      skipCountdown: true,
+    });
+    expect(sim.player.lane).toBe(1);
+
+    sim.moveLeft();
+    expect(sim.player.lane).toBe(0);
+    sim.moveLeft();
     expect(sim.player.lane).toBe(0);
 
-    sim.moveLeft();
-    expect(sim.player.lane).toBe(-1);
-    sim.moveLeft();
-    expect(sim.player.lane).toBe(-1);
+    sim.moveRight();
+    sim.moveRight();
+    sim.moveRight();
+    expect(sim.player.lane).toBe(3);
+    sim.moveRight();
+    expect(sim.player.lane).toBe(3);
 
-    sim.moveRight();
-    sim.moveRight();
-    expect(sim.player.lane).toBe(1);
-    sim.moveRight();
-    expect(sim.player.lane).toBe(1);
-
-    for (let i = 0; i < 20; i++) sim.update(0.03);
-    expect(sim.player.x).toBeCloseTo(LANE_X[1], 1);
+    for (let i = 0; i < 25; i++) sim.update(0.03);
+    expect(sim.player.x).toBeCloseTo(LANE_X[3], 1);
   });
 
   it("enforces kick cooldown, range, and triggers meme audio only on valid hit", () => {
-    const sim = new GameSimulation("modi", "mumbai", "endless", "m1_kick_5");
+    const sim = new GameSimulation("modi", "mumbai", "endless", "m1_kick_5", {
+      skipCountdown: true,
+    });
     const events: string[] = [];
     const unsub = memeAudio.subscribe((ev) => events.push(ev.category));
 
-    // Clear rivals so no rival is in range
     sim.rivals = [];
     const kickedEmpty = sim.triggerKick();
     expect(kickedEmpty).toBe(true);
     expect(sim.kicks).toBe(0);
     expect(events.length).toBe(0);
 
-    // Cooldown prevents immediate second kick
     expect(sim.triggerKick()).toBe(false);
 
-    // Advance past kick & cooldown
     for (let i = 0; i < 25; i++) sim.update(0.03);
 
-    // Place a rival directly ahead in kick range
     sim.rivals = [
       {
         id: 999,
@@ -84,6 +87,11 @@ describe("GameSimulation Core Gameplay", () => {
         z: sim.player.z - 2.2,
         speed: 10,
         kicked: false,
+        countered: false,
+        isTelegraphing: false,
+        telegraphTimer: 0,
+        telegraphCooldown: 0,
+        comicBubble: "",
         reactionType: "fly_back",
         reactionTimer: 0,
         vx: 0,
@@ -105,17 +113,89 @@ describe("GameSimulation Core Gameplay", () => {
     unsub();
   });
 
+  it("triggers COUNTER! +300 when kicking a telegraphing rival", () => {
+    const sim = new GameSimulation("modi", "mumbai", "endless", "m1_kick_5", {
+      skipCountdown: true,
+    });
+    sim.rivals = [
+      {
+        id: 1001,
+        active: true,
+        characterId: "kejri",
+        name: "Kejri Ji",
+        lane: sim.player.lane,
+        x: sim.player.x,
+        y: 0,
+        z: sim.player.z - 2.5,
+        speed: 10,
+        kicked: false,
+        countered: false,
+        isTelegraphing: true,
+        telegraphTimer: 0.5,
+        telegraphCooldown: 0,
+        comicBubble: "",
+        reactionType: "fly_back",
+        reactionTimer: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        rotSpin: 0,
+        isBoss: false,
+      },
+    ];
+
+    const hit = sim.triggerKick();
+    expect(hit).toBe(true);
+    expect(sim.rivals[0].countered).toBe(true);
+    expect(sim.rivals[0].comicBubble).toBe("@#!?");
+    expect(sim.calloutText).toContain("COUNTER! +300");
+    expect(sim.score).toBeGreaterThanOrEqual(300);
+  });
+
+  it("activates Shield and Chai Turbo pickups", () => {
+    const sim = new GameSimulation("modi", "mumbai", "endless", "m1_kick_5", {
+      skipCountdown: true,
+    });
+    sim.traffic = [];
+    sim.collectibles = [
+      {
+        id: 2001,
+        active: true,
+        kind: "shield",
+        lane: sim.player.lane,
+        x: sim.player.x,
+        y: 1.0,
+        z: sim.player.z,
+        collected: false,
+      },
+      {
+        id: 2002,
+        active: true,
+        kind: "chai_turbo",
+        lane: sim.player.lane,
+        x: sim.player.x,
+        y: 1.0,
+        z: sim.player.z,
+        collected: false,
+      },
+    ];
+
+    sim.update(0.02);
+    expect(sim.player.shieldActive).toBe(true);
+    expect(sim.player.turboTimer).toBeGreaterThan(3.5);
+  });
+
   it("detects traffic collisions, reduces health, and triggers game over", () => {
     let finishReason = "";
     let finishedWon = true;
     const sim = new GameSimulation("modi", "mumbai", "endless", "m1_kick_5", {
+      skipCountdown: true,
       onFinish: (res) => {
         finishReason = res.reason;
         finishedWon = res.won;
       },
     });
 
-    // Place unavoidable collision right on player
     for (let hit = 0; hit < 3; hit++) {
       sim.player.invulnTimer = 0;
       sim.traffic = [
@@ -145,8 +225,10 @@ describe("GameSimulation Core Gameplay", () => {
     expect(finishReason).toContain("Crashed");
   });
 
-  it("never spawns traffic blocking all 3 lanes at the same Z slice", () => {
-    const sim = new GameSimulation("rahul", "delhi", "endless", "m1_kick_5");
+  it("never spawns traffic blocking all 4 lanes at the same Z slice", () => {
+    const sim = new GameSimulation("rahul", "delhi", "endless", "m1_kick_5", {
+      skipCountdown: true,
+    });
     const byZ = new Map<number, Set<number>>();
     for (const item of sim.traffic) {
       const zKey = Math.round(item.z);
@@ -154,13 +236,14 @@ describe("GameSimulation Core Gameplay", () => {
       byZ.get(zKey)!.add(item.lane);
     }
     for (const lanes of byZ.values()) {
-      expect(lanes.size).toBeLessThanOrEqual(2);
+      expect(lanes.size).toBeLessThanOrEqual(3);
     }
   });
 
   it("completes 40-second challenge when timer reaches 0", () => {
     let won = false;
     const sim = new GameSimulation("modi", "mumbai", "challenge40", "m1_kick_5", {
+      skipCountdown: true,
       onFinish: (res) => {
         won = res.won;
       },
@@ -179,6 +262,7 @@ describe("GameSimulation Core Gameplay", () => {
   it("completes Mission Mode when target kicks are reached", () => {
     let completedId: string | undefined;
     const sim = new GameSimulation("modi", "mumbai", "mission", "m1_kick_5", {
+      skipCountdown: true,
       onFinish: (res) => {
         completedId = res.missionCompleted;
       },
@@ -199,6 +283,11 @@ describe("GameSimulation Core Gameplay", () => {
           z: sim.player.z - 2,
           speed: 10,
           kicked: false,
+          countered: false,
+          isTelegraphing: false,
+          telegraphTimer: 0,
+          telegraphCooldown: 0,
+          comicBubble: "",
           reactionType: "spin",
           reactionTimer: 0,
           vx: 0,
@@ -219,6 +308,7 @@ describe("GameSimulation Core Gameplay", () => {
   it("reduces boss health on kick and finishes when boss is defeated", () => {
     let bossDefeated = false;
     const sim = new GameSimulation("modi", "election", "boss", "m1_kick_5", {
+      skipCountdown: true,
       onFinish: (res) => {
         bossDefeated = Boolean(res.bossDefeated);
       },

@@ -12,6 +12,8 @@ interface ProceduralCharacterMeshProps {
   isBoss?: boolean;
   scale?: number;
   spinOnIdle?: boolean;
+  shieldActive?: boolean;
+  turboActive?: boolean;
 }
 
 export function ProceduralCharacterMesh({
@@ -21,6 +23,8 @@ export function ProceduralCharacterMesh({
   isBoss = false,
   scale = 1,
   spinOnIdle = false,
+  shieldActive = false,
+  turboActive = false,
 }: ProceduralCharacterMeshProps) {
   const rootRef = useRef<THREE.Group>(null);
   const bodyRef = useRef<THREE.Group>(null);
@@ -29,8 +33,11 @@ export function ProceduralCharacterMesh({
   const rightArmRef = useRef<THREE.Group>(null);
   const leftLegRef = useRef<THREE.Group>(null);
   const rightLegRef = useRef<THREE.Group>(null);
+  const handlebarRef = useRef<THREE.Group>(null);
   const wheelFrontRef = useRef<THREE.Mesh>(null);
   const wheelRearRef = useRef<THREE.Mesh>(null);
+  const puff1Ref = useRef<THREE.Mesh>(null);
+  const puff2Ref = useRef<THREE.Mesh>(null);
 
   const app = character.appearance;
   const isMoto = character.movementClass === "motorcycle" && !isBoss;
@@ -52,19 +59,33 @@ export function ProceduralCharacterMesh({
       root.rotation.y += dt * 0.65;
     }
 
-    // Smooth lean
+    // Smooth lean into lane switches
     root.rotation.z = THREE.MathUtils.lerp(root.rotation.z, leanAngle, dt * 12);
 
-    // Spin wheels for motorcycle / vehicle
-    if (wheelFrontRef.current) {
-      wheelFrontRef.current.rotation.x -= dt * 16;
-    }
-    if (wheelRearRef.current) {
-      wheelRearRef.current.rotation.x -= dt * 16;
+    // Leaning handlebars on motorcycle / scooter
+    if (handlebarRef.current) {
+      handlebarRef.current.rotation.y = THREE.MathUtils.lerp(
+        handlebarRef.current.rotation.y,
+        leanAngle * 0.65,
+        dt * 14
+      );
     }
 
-    // Default resets
-    let targetBodyY = isMoto ? 0.55 : isVehicle ? 0.65 : 0;
+    // Spin wheels
+    if (wheelFrontRef.current) wheelFrontRef.current.rotation.x -= dt * 18;
+    if (wheelRearRef.current) wheelRearRef.current.rotation.x -= dt * 18;
+
+    // Dust-puff animation during Chai Turbo
+    if (turboActive && puff1Ref.current && puff2Ref.current) {
+      const p1 = (t * 6) % 1;
+      const p2 = (t * 6 + 0.5) % 1;
+      puff1Ref.current.position.set(-0.25, 0.25 + p1 * 0.4, 1.1 + p1 * 1.8);
+      puff1Ref.current.scale.setScalar(1 - p1 * 0.7);
+      puff2Ref.current.position.set(0.25, 0.25 + p2 * 0.4, 1.1 + p2 * 1.8);
+      puff2Ref.current.scale.setScalar(1 - p2 * 0.7);
+    }
+
+    let targetBodyY = isMoto ? 0.52 : isVehicle ? 0.6 : 0;
     let targetBodyRotX = 0;
     let targetLArmX = 0;
     let targetRArmX = 0;
@@ -76,8 +97,8 @@ export function ProceduralCharacterMesh({
       case "run": {
         if (isMoto || isVehicle) {
           targetBodyY += Math.sin(t * 18) * 0.03;
-          targetLArmX = -0.7;
-          targetRArmX = -0.7;
+          targetLArmX = -0.68;
+          targetRArmX = -0.68;
         } else {
           const swing = Math.sin(t * 14);
           targetBodyY = Math.abs(Math.cos(t * 14)) * 0.12;
@@ -107,20 +128,13 @@ export function ProceduralCharacterMesh({
         break;
       }
       case "kick": {
-        if (isMoto || isVehicle) {
-          // Stylized side-kick / ram
-          targetBodyRotX = 0.25;
-          targetRArmX = -1.4;
-          targetRLegX = -1.2;
-          targetRLegZ = -0.85;
-        } else {
-          // Exaggerated flying front-kick!
-          targetBodyRotX = -0.25;
-          targetLArmX = 0.8;
-          targetRArmX = -1.2;
-          targetLLegX = 0.25;
-          targetRLegX = -1.75; // High kick forward!
-        }
+        // Exaggerated cartoon side-kick extension for both riders and runners!
+        targetBodyRotX = -0.18;
+        targetLArmX = 0.85;
+        targetRArmX = -1.35;
+        targetLLegX = 0.2;
+        targetRLegX = -1.55;
+        targetRLegZ = -0.95;
         break;
       }
       case "hit":
@@ -195,48 +209,77 @@ export function ProceduralCharacterMesh({
 
   return (
     <group ref={rootRef} scale={[finalScale, finalScale, finalScale]}>
-      {/* MOTORCYCLE MESH */}
+      {/* Shield Bubble */}
+      {shieldActive && (
+        <mesh position={[0, 1.15, 0]}>
+          <sphereGeometry args={[1.35, 20, 20]} />
+          <meshStandardMaterial
+            color="#38bdf8"
+            emissive="#0284c7"
+            emissiveIntensity={0.4}
+            transparent
+            opacity={0.28}
+          />
+        </mesh>
+      )}
+
+      {/* Chai Turbo Dust-Puff Trail */}
+      {turboActive && (
+        <group>
+          <mesh ref={puff1Ref} position={[-0.25, 0.3, 1.2]}>
+            <sphereGeometry args={[0.32, 10, 10]} />
+            <meshStandardMaterial color="#fde68a" transparent opacity={0.75} />
+          </mesh>
+          <mesh ref={puff2Ref} position={[0.25, 0.3, 1.6]}>
+            <sphereGeometry args={[0.28, 10, 10]} />
+            <meshStandardMaterial color="#f97316" transparent opacity={0.7} />
+          </mesh>
+        </group>
+      )}
+
+      {/* SMOOTH ROUNDED SCOOTER / MOTORCYCLE MESH */}
       {isMoto && (
         <group position={[0, 0, 0]}>
-          {/* Chassis */}
-          <mesh position={[0, 0.55, 0]} castShadow>
-            <boxGeometry args={[0.42, 0.42, 1.55]} />
+          {/* Rounded Capsule Chassis */}
+          <mesh position={[0, 0.52, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <capsuleGeometry args={[0.24, 1.15, 8, 14]} />
             <meshStandardMaterial
               color={app.vehicleColor ?? "#ea580c"}
-              roughness={0.35}
-              metalness={0.5}
+              roughness={0.3}
+              metalness={0.45}
             />
           </mesh>
-          {/* Fuel tank */}
-          <mesh position={[0, 0.82, -0.2]} castShadow>
-            <boxGeometry args={[0.46, 0.28, 0.55]} />
+          {/* Rounded Fuel Tank / Seat */}
+          <mesh position={[0, 0.78, -0.15]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <capsuleGeometry args={[0.22, 0.45, 8, 14]} />
             <meshStandardMaterial
               color={app.vehicleAccent ?? "#facc15"}
-              roughness={0.3}
-              metalness={0.6}
+              roughness={0.25}
+              metalness={0.55}
             />
           </mesh>
-          {/* Handlebars */}
-          <mesh position={[0, 1.02, -0.58]}>
-            <boxGeometry args={[0.85, 0.07, 0.08]} />
-            <meshStandardMaterial color="#cbd5e1" metalness={0.8} />
-          </mesh>
-          {/* Headlight */}
-          <mesh position={[0, 0.86, -0.78]}>
-            <sphereGeometry args={[0.13, 10, 10]} />
-            <meshStandardMaterial
-              color="#fef08a"
-              emissive="#fef08a"
-              emissiveIntensity={0.8}
-            />
-          </mesh>
-          {/* Front & Rear Wheels */}
+          {/* Leaning Handlebars + Headlight */}
+          <group ref={handlebarRef} position={[0, 0.96, -0.58]}>
+            <mesh rotation={[0, 0, Math.PI / 2]}>
+              <capsuleGeometry args={[0.04, 0.76, 6, 10]} />
+              <meshStandardMaterial color="#e2e8f0" metalness={0.8} roughness={0.2} />
+            </mesh>
+            <mesh position={[0, -0.08, -0.14]}>
+              <sphereGeometry args={[0.14, 12, 12]} />
+              <meshStandardMaterial
+                color="#fef08a"
+                emissive="#fde047"
+                emissiveIntensity={0.85}
+              />
+            </mesh>
+          </group>
+          {/* Front & Rear Rounded Tires */}
           <mesh
             ref={wheelFrontRef}
             position={[0, 0.34, -0.68]}
             rotation={[0, 0, Math.PI / 2]}
           >
-            <cylinderGeometry args={[0.34, 0.34, 0.2, 14]} />
+            <cylinderGeometry args={[0.34, 0.34, 0.22, 18]} />
             <meshStandardMaterial color="#111827" roughness={0.8} />
           </mesh>
           <mesh
@@ -244,174 +287,175 @@ export function ProceduralCharacterMesh({
             position={[0, 0.34, 0.65]}
             rotation={[0, 0, Math.PI / 2]}
           >
-            <cylinderGeometry args={[0.34, 0.34, 0.22, 14]} />
+            <cylinderGeometry args={[0.34, 0.34, 0.24, 18]} />
             <meshStandardMaterial color="#111827" roughness={0.8} />
           </mesh>
         </group>
       )}
 
-      {/* CARTOON VEHICLE MESH */}
+      {/* SMOOTH ROUNDED CARTOON JEEP / HATCHBACK MESH */}
       {isVehicle && (
         <group position={[0, 0, 0]}>
-          {/* Main car body */}
-          <mesh position={[0, 0.62, 0]} castShadow>
-            <boxGeometry args={[1.55, 0.62, 2.35]} />
+          {/* Rounded Body */}
+          <mesh position={[0, 0.62, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <capsuleGeometry args={[0.68, 1.35, 10, 16]} />
             <meshStandardMaterial
               color={app.vehicleColor ?? "#2563eb"}
-              roughness={0.4}
+              roughness={0.35}
               metalness={0.35}
             />
           </mesh>
-          {/* Open-top cabin / windshield */}
-          <mesh position={[0, 1.05, -0.45]}>
-            <boxGeometry args={[1.32, 0.38, 0.12]} />
+          {/* Rounded Fender Trim */}
+          <mesh position={[0, 0.42, 0]}>
+            <cylinderGeometry args={[0.88, 0.92, 0.28, 16]} />
+            <meshStandardMaterial
+              color={app.vehicleAccent ?? "#e2e8f0"}
+              roughness={0.4}
+            />
+          </mesh>
+          {/* Curved Windshield */}
+          <mesh position={[0, 1.06, -0.45]} rotation={[0.22, 0, 0]}>
+            <cylinderGeometry args={[0.64, 0.68, 0.36, 14, 1, false, -0.8, 1.6]} />
             <meshStandardMaterial
               color="#bae6fd"
-              roughness={0.15}
+              roughness={0.1}
               metalness={0.2}
               transparent
-              opacity={0.75}
+              opacity={0.78}
             />
           </mesh>
-          {/* Headlights */}
-          <mesh position={[-0.5, 0.64, -1.19]}>
-            <boxGeometry args={[0.24, 0.18, 0.06]} />
+          {/* Rounded Headlights */}
+          <mesh position={[-0.45, 0.64, -1.05]}>
+            <sphereGeometry args={[0.14, 10, 10]} />
             <meshStandardMaterial
               color="#fef08a"
               emissive="#fde047"
-              emissiveIntensity={0.8}
+              emissiveIntensity={0.85}
             />
           </mesh>
-          <mesh position={[0.5, 0.64, -1.19]}>
-            <boxGeometry args={[0.24, 0.18, 0.06]} />
+          <mesh position={[0.45, 0.64, -1.05]}>
+            <sphereGeometry args={[0.14, 10, 10]} />
             <meshStandardMaterial
               color="#fef08a"
               emissive="#fde047"
-              emissiveIntensity={0.8}
+              emissiveIntensity={0.85}
             />
           </mesh>
           {/* 4 Wheels */}
           <mesh
             ref={wheelFrontRef}
-            position={[-0.8, 0.32, -0.72]}
+            position={[-0.82, 0.32, -0.68]}
             rotation={[0, 0, Math.PI / 2]}
           >
-            <cylinderGeometry args={[0.32, 0.32, 0.22, 12]} />
+            <cylinderGeometry args={[0.32, 0.32, 0.22, 16]} />
             <meshStandardMaterial color="#0f172a" />
           </mesh>
-          <mesh
-            position={[0.8, 0.32, -0.72]}
-            rotation={[0, 0, Math.PI / 2]}
-          >
-            <cylinderGeometry args={[0.32, 0.32, 0.22, 12]} />
+          <mesh position={[0.82, 0.32, -0.68]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.32, 0.32, 0.22, 16]} />
             <meshStandardMaterial color="#0f172a" />
           </mesh>
           <mesh
             ref={wheelRearRef}
-            position={[-0.8, 0.32, 0.72]}
+            position={[-0.82, 0.32, 0.68]}
             rotation={[0, 0, Math.PI / 2]}
           >
-            <cylinderGeometry args={[0.32, 0.32, 0.22, 12]} />
+            <cylinderGeometry args={[0.32, 0.32, 0.22, 16]} />
             <meshStandardMaterial color="#0f172a" />
           </mesh>
-          <mesh
-            position={[0.8, 0.32, 0.72]}
-            rotation={[0, 0, Math.PI / 2]}
-          >
-            <cylinderGeometry args={[0.32, 0.32, 0.22, 12]} />
+          <mesh position={[0.82, 0.32, 0.68]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.32, 0.32, 0.22, 16]} />
             <meshStandardMaterial color="#0f172a" />
           </mesh>
         </group>
       )}
 
-      {/* ARTICULATED CHARACTER BODY */}
+      {/* SMOOTH ROUNDED ARTICULATED CHARACTER BODY */}
       <group ref={bodyRef}>
-        {/* Torso / Kurta */}
+        {/* Rounded Torso / Kurta */}
         <mesh position={[0, 1.05, 0]} castShadow>
-          <boxGeometry args={[0.66, 0.78, 0.38]} />
-          <meshStandardMaterial color={app.primaryColor} roughness={0.6} />
+          <capsuleGeometry args={[0.3, 0.42, 10, 16]} />
+          <meshStandardMaterial color={app.primaryColor} roughness={0.55} />
         </mesh>
 
-        {/* Waistcoat / Vest / Jacket */}
-        <mesh position={[0, 1.06, 0.01]} castShadow>
-          <boxGeometry args={[0.7, 0.68, 0.41]} />
-          <meshStandardMaterial color={app.secondaryColor} roughness={0.55} />
+        {/* Rounded Waistcoat / Jacket */}
+        <mesh position={[0, 1.08, 0.01]} castShadow>
+          <cylinderGeometry args={[0.32, 0.34, 0.56, 16]} />
+          <meshStandardMaterial color={app.secondaryColor} roughness={0.5} />
         </mesh>
 
         {/* Muffler accessory */}
         {app.hasMuffler && (
           <mesh position={[0, 1.42, 0]}>
-            <torusGeometry args={[0.24, 0.08, 8, 16]} />
+            <torusGeometry args={[0.24, 0.085, 10, 20]} />
             <meshStandardMaterial color="#991b1b" roughness={0.8} />
           </mesh>
         )}
 
         {/* HEAD GROUP */}
         <group ref={headRef} position={[0, 1.72, 0]}>
-          {/* Head sphere/box cartoon */}
           <mesh castShadow>
-            <sphereGeometry args={[0.31, 16, 16]} />
-            <meshStandardMaterial color={app.skinTone} roughness={0.55} />
+            <sphereGeometry args={[0.32, 20, 20]} />
+            <meshStandardMaterial color={app.skinTone} roughness={0.5} />
           </mesh>
 
-          {/* Hair */}
-          <mesh position={[0, 0.16, 0.02]}>
+          {/* Smooth Hair */}
+          <mesh position={[0, 0.14, 0.02]}>
             <sphereGeometry
-              args={[0.315, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55]}
+              args={[0.325, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.55]}
             />
-            <meshStandardMaterial color={app.hairColor} roughness={0.7} />
+            <meshStandardMaterial color={app.hairColor} roughness={0.65} />
           </mesh>
 
-          {/* Turban if applicable */}
+          {/* Turban */}
           {app.hasTurban && (
             <mesh position={[0, 0.24, 0]}>
-              <torusGeometry args={[0.26, 0.12, 10, 18]} />
-              <meshStandardMaterial color="#dc2626" roughness={0.6} />
+              <torusGeometry args={[0.26, 0.125, 12, 22]} />
+              <meshStandardMaterial color="#dc2626" roughness={0.55} />
             </mesh>
           )}
 
-          {/* Beard */}
+          {/* Rounded Beard */}
           {app.hasBeard && (
-            <mesh position={[0, -0.14, -0.18]}>
-              <sphereGeometry args={[0.21, 12, 10]} />
+            <mesh position={[0, -0.14, -0.17]}>
+              <sphereGeometry args={[0.21, 14, 12]} />
               <meshStandardMaterial
                 color={app.beardColor ?? app.hairColor}
-                roughness={0.8}
+                roughness={0.75}
               />
             </mesh>
           )}
 
-          {/* Eyes (facing -Z forward) */}
-          <mesh position={[-0.1, 0.04, -0.27]}>
-            <sphereGeometry args={[0.045, 8, 8]} />
+          {/* Cartoon Eyes */}
+          <mesh position={[-0.1, 0.04, -0.28]}>
+            <sphereGeometry args={[0.046, 10, 10]} />
             <meshStandardMaterial color="#0f172a" />
           </mesh>
-          <mesh position={[0.1, 0.04, -0.27]}>
-            <sphereGeometry args={[0.045, 8, 8]} />
+          <mesh position={[0.1, 0.04, -0.28]}>
+            <sphereGeometry args={[0.046, 10, 10]} />
             <meshStandardMaterial color="#0f172a" />
           </mesh>
 
-          {/* Glasses / Sunglasses */}
+          {/* Rounded Glasses / Sunglasses */}
           {(app.hasGlasses || app.hasSunglasses) && (
-            <group position={[0, 0.04, -0.3]}>
-              <mesh position={[-0.11, 0, 0]}>
-                <boxGeometry args={[0.14, 0.09, 0.03]} />
+            <group position={[0, 0.04, -0.31]}>
+              <mesh position={[-0.11, 0, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[0.075, 0.075, 0.03, 14]} />
                 <meshStandardMaterial
                   color={app.hasSunglasses ? "#09090b" : "#94a3b8"}
                   metalness={0.7}
                   roughness={0.2}
                 />
               </mesh>
-              <mesh position={[0.11, 0, 0]}>
-                <boxGeometry args={[0.14, 0.09, 0.03]} />
+              <mesh position={[0.11, 0, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[0.075, 0.075, 0.03, 14]} />
                 <meshStandardMaterial
                   color={app.hasSunglasses ? "#09090b" : "#94a3b8"}
                   metalness={0.7}
                   roughness={0.2}
                 />
               </mesh>
-              <mesh position={[0, 0.01, 0]}>
-                <boxGeometry args={[0.08, 0.02, 0.02]} />
+              <mesh position={[0, 0.01, 0]} rotation={[0, 0, Math.PI / 2]}>
+                <capsuleGeometry args={[0.012, 0.08, 4, 8]} />
                 <meshStandardMaterial color="#334155" />
               </mesh>
             </group>
@@ -420,60 +464,60 @@ export function ProceduralCharacterMesh({
           {/* Boss Crown */}
           {isBoss && (
             <mesh position={[0, 0.38, 0]}>
-              <coneGeometry args={[0.2, 0.25, 5]} />
+              <coneGeometry args={[0.21, 0.28, 6]} />
               <meshStandardMaterial
                 color="#facc15"
                 emissive="#eab308"
-                emissiveIntensity={0.4}
+                emissiveIntensity={0.45}
               />
             </mesh>
           )}
         </group>
 
-        {/* LEFT ARM */}
-        <group ref={leftArmRef} position={[-0.44, 1.32, 0]}>
+        {/* LEFT ARTICULATED ARM (Capsule) */}
+        <group ref={leftArmRef} position={[-0.42, 1.32, 0]}>
           <mesh position={[0, -0.26, 0]} castShadow>
-            <boxGeometry args={[0.18, 0.56, 0.18]} />
-            <meshStandardMaterial color={app.primaryColor} roughness={0.6} />
+            <capsuleGeometry args={[0.095, 0.38, 8, 12]} />
+            <meshStandardMaterial color={app.primaryColor} roughness={0.55} />
           </mesh>
-          <mesh position={[0, -0.56, 0]}>
-            <sphereGeometry args={[0.095, 8, 8]} />
+          <mesh position={[0, -0.54, 0]}>
+            <sphereGeometry args={[0.1, 10, 10]} />
             <meshStandardMaterial color={app.skinTone} />
           </mesh>
         </group>
 
-        {/* RIGHT ARM */}
-        <group ref={rightArmRef} position={[0.44, 1.32, 0]}>
+        {/* RIGHT ARTICULATED ARM (Capsule) */}
+        <group ref={rightArmRef} position={[0.42, 1.32, 0]}>
           <mesh position={[0, -0.26, 0]} castShadow>
-            <boxGeometry args={[0.18, 0.56, 0.18]} />
-            <meshStandardMaterial color={app.primaryColor} roughness={0.6} />
+            <capsuleGeometry args={[0.095, 0.38, 8, 12]} />
+            <meshStandardMaterial color={app.primaryColor} roughness={0.55} />
           </mesh>
-          <mesh position={[0, -0.56, 0]}>
-            <sphereGeometry args={[0.095, 8, 8]} />
+          <mesh position={[0, -0.54, 0]}>
+            <sphereGeometry args={[0.1, 10, 10]} />
             <meshStandardMaterial color={app.skinTone} />
           </mesh>
         </group>
 
-        {/* LEFT LEG */}
-        <group ref={leftLegRef} position={[-0.18, 0.65, 0]}>
-          <mesh position={[0, -0.32, 0]} castShadow>
-            <boxGeometry args={[0.22, 0.62, 0.22]} />
-            <meshStandardMaterial color={app.primaryColor} roughness={0.7} />
+        {/* LEFT ARTICULATED LEG (Capsule) */}
+        <group ref={leftLegRef} position={[-0.17, 0.65, 0]}>
+          <mesh position={[0, -0.28, 0]} castShadow>
+            <capsuleGeometry args={[0.11, 0.38, 8, 12]} />
+            <meshStandardMaterial color={app.primaryColor} roughness={0.65} />
           </mesh>
-          <mesh position={[0, -0.62, -0.05]}>
-            <boxGeometry args={[0.24, 0.14, 0.34]} />
+          <mesh position={[0, -0.58, -0.05]} rotation={[Math.PI / 2, 0, 0]}>
+            <capsuleGeometry args={[0.11, 0.14, 8, 10]} />
             <meshStandardMaterial color="#1e293b" />
           </mesh>
         </group>
 
-        {/* RIGHT LEG (Kick Leg!) */}
-        <group ref={rightLegRef} position={[0.18, 0.65, 0]}>
-          <mesh position={[0, -0.32, 0]} castShadow>
-            <boxGeometry args={[0.22, 0.62, 0.22]} />
-            <meshStandardMaterial color={app.primaryColor} roughness={0.7} />
+        {/* RIGHT ARTICULATED LEG (Kick Leg!) */}
+        <group ref={rightLegRef} position={[0.17, 0.65, 0]}>
+          <mesh position={[0, -0.28, 0]} castShadow>
+            <capsuleGeometry args={[0.11, 0.38, 8, 12]} />
+            <meshStandardMaterial color={app.primaryColor} roughness={0.65} />
           </mesh>
-          <mesh position={[0, -0.62, -0.05]}>
-            <boxGeometry args={[0.24, 0.14, 0.34]} />
+          <mesh position={[0, -0.58, -0.05]} rotation={[Math.PI / 2, 0, 0]}>
+            <capsuleGeometry args={[0.11, 0.16, 8, 10]} />
             <meshStandardMaterial color="#dc2626" />
           </mesh>
         </group>

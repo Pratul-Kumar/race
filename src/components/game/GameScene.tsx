@@ -48,8 +48,9 @@ export function GameScene() {
   const playerGroupRef = useRef<THREE.Group>(null);
   const [animState, setAnimState] = useState<AnimationState>("run");
   const [leanAngle, setLeanAngle] = useState(0);
+  const [shieldActive, setShieldActive] = useState(false);
+  const [turboActive, setTurboActive] = useState(false);
 
-  // Initialize / Reset simulation when runId changes
   useEffect(() => {
     const sim = new GameSimulation(
       selectedCharacter,
@@ -75,6 +76,12 @@ export function GameScene() {
             calloutId: sim.calloutId,
             missionProgress: sim.getMissionProgress(),
             missionTarget: sim.mission.targetValue,
+            rank: sim.rank,
+            speedKmh: Math.round(sim.player.speed * 3.2),
+            shieldActive: sim.player.shieldActive,
+            turboTimer: sim.player.turboTimer,
+            countdown: Math.ceil(sim.countdownTimer / 0.5),
+            bossIntroActive: sim.bossIntroTimer > 0,
           });
         },
         onFinish: (result) => {
@@ -86,7 +93,6 @@ export function GameScene() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runId]);
 
-  // Subscribe to keyboard & mobile inputs
   useEffect(() => {
     const handleAction = (action: GameInputAction) => {
       const currentScreen = useGameStore.getState().screen;
@@ -182,7 +188,6 @@ export function GameScene() {
     };
   }, [pauseGame, resumeGame]);
 
-  // Main simulation tick
   useFrame((_, dt) => {
     const sim = simRef.current;
     if (!sim) return;
@@ -197,7 +202,6 @@ export function GameScene() {
         sim.player.y,
         sim.player.z
       );
-      // Blink slightly when invulnerable after hit
       playerGroupRef.current.visible =
         sim.player.invulnTimer <= 0 ||
         Math.floor(sim.player.invulnTimer * 16) % 2 === 0;
@@ -209,18 +213,28 @@ export function GameScene() {
     if (Math.abs(sim.player.leanAngle - leanAngle) > 0.02) {
       setLeanAngle(sim.player.leanAngle);
     }
+    if (sim.player.shieldActive !== shieldActive) {
+      setShieldActive(sim.player.shieldActive);
+    }
+    const isTurbo = sim.player.turboTimer > 0;
+    if (isTurbo !== turboActive) {
+      setTurboActive(isTurbo);
+    }
   });
 
   return (
     <>
       <color attach="background" args={[environment.skyBottomColor]} />
-      <fog attach="fog" args={[environment.fogColor, 35, 130]} />
+      <fog attach="fog" args={[environment.fogColor, 38, 135]} />
 
-      <ambientLight color={environment.ambientLightColor} intensity={0.85} />
+      <hemisphereLight
+        args={[environment.skyTopColor, environment.groundColor, 0.75]}
+      />
+      <ambientLight color={environment.ambientLightColor} intensity={0.55} />
       <directionalLight
         color={environment.sunColor}
-        position={[12, 22, 10]}
-        intensity={1.35}
+        position={[16, 26, -20]}
+        intensity={1.45}
         castShadow={qualityLevel !== "low"}
       />
 
@@ -234,6 +248,8 @@ export function GameScene() {
           character={character}
           animState={animState}
           leanAngle={leanAngle}
+          shieldActive={shieldActive}
+          turboActive={turboActive}
         />
       </group>
     </>

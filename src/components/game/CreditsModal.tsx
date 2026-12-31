@@ -1,10 +1,16 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
+import { useEffect } from "react";
+import { memeAudio } from "@/game/audio/MemeAudioEngine";
 import { useGameStore } from "@/store/gameStore";
 
 export function CreditsModal() {
   const setScreen = useGameStore((s) => s.setScreen);
+
+  useEffect(() => {
+    memeAudio.play("credits");
+  }, []);
 
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md">

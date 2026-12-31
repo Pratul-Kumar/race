@@ -27,15 +27,16 @@ import type {
   TrafficVehicleType,
 } from "@/types/game";
 
-export const LANE_WIDTH = 3.2;
+export const LANE_WIDTH = 3.0;
 export const LANE_X: Record<LaneIndex, number> = {
-  [-1]: -LANE_WIDTH,
-  [0]: 0,
-  [1]: LANE_WIDTH,
+  0: -4.5,
+  1: -1.5,
+  2: 1.5,
+  3: 4.5,
 };
 
-export const KICK_RANGE_Z = 5.5;
-export const KICK_RANGE_X = 2.6;
+export const KICK_RANGE_Z = 6.2;
+export const KICK_RANGE_X = 3.0;
 
 const REACTION_TYPES: ReactionType[] = [
   "fly_back",
@@ -65,18 +66,25 @@ const VEHICLE_DIMS: Record<
     colors: ["#16a34a", "#facc15"],
   },
   bus: {
-    w: 2.2,
+    w: 2.1,
     h: 2.6,
-    l: 7.0,
+    l: 6.8,
     speed: 9,
     colors: ["#dc2626", "#2563eb", "#f97316"],
   },
   truck: {
-    w: 2.1,
+    w: 2.0,
     h: 2.5,
-    l: 6.2,
+    l: 6.0,
     speed: 8,
     colors: ["#ca8a04", "#0f766e", "#b91c1c"],
+  },
+  dj_truck: {
+    w: 2.15,
+    h: 2.75,
+    l: 6.4,
+    speed: 8.5,
+    colors: ["#7c3aed", "#db2777"],
   },
   motorcycle: {
     w: 0.85,
@@ -112,7 +120,8 @@ const OBSTACLE_DIMS: Record<
   ObstacleType,
   { w: number; h: number; l: number; jumpable: boolean; color: string }
 > = {
-  barricade: { w: 2.2, h: 1.1, l: 0.7, jumpable: true, color: "#facc15" },
+  barricade: { w: 2.2, h: 1.05, l: 0.7, jumpable: true, color: "#facc15" },
+  police_naka: { w: 2.35, h: 1.05, l: 0.8, jumpable: true, color: "#facc15" },
   pothole: { w: 1.8, h: 0.15, l: 1.8, jumpable: true, color: "#18181b" },
   cone: { w: 0.7, h: 0.9, l: 0.7, jumpable: true, color: "#f97316" },
   construction: { w: 2.0, h: 1.4, l: 1.4, jumpable: false, color: "#ea580c" },
@@ -144,6 +153,8 @@ export interface PlayerSimState {
   invulnTimer: number;
   health: number;
   maxHealth: number;
+  shieldActive: boolean;
+  turboTimer: number;
 }
 
 export interface BossSimState {
@@ -161,6 +172,7 @@ export interface BossSimState {
 export interface SimulationCallbacks {
   onHudSync?: () => void;
   onFinish?: (result: Omit<RunResult, "bestScore" | "isNewBest">) => void;
+  skipCountdown?: boolean;
 }
 
 export class GameSimulation {
@@ -179,11 +191,15 @@ export class GameSimulation {
   public distance = 0;
   public elapsedTime = 0;
   public timeRemaining = 40;
+  public countdownTimer = 0;
+  public lastCountdownBeep = 4;
+  public bossIntroTimer = 0;
   public kicks = 0;
   public dodges = 0;
   public combo = 0;
   public maxCombo = 0;
   public comboTimer = 0;
+  public rank = 8;
   public calloutText = "";
   public calloutId = 0;
   public screenShake = 0;
@@ -191,8 +207,8 @@ export class GameSimulation {
 
   private nextEntityId = 1;
   private spawnZCursor = -45;
-  private rivalSpawnCursor = -38;
-  private collectibleCursor = -28;
+  private rivalSpawnCursor = -32;
+  private collectibleCursor = -26;
   private lastHudSync = 0;
   private callbacks: SimulationCallbacks;
 
@@ -217,11 +233,12 @@ export class GameSimulation {
           ? 2.5
           : 0;
     const baseSpeed = 19 + this.character.stats.speed * 1.15 + classSpeedBonus;
+    // 3 Vote Chori icons by default (4 for durable vehicle)
     const maxHealth = this.character.movementClass === "vehicle" ? 4 : 3;
 
     this.player = {
-      lane: 0,
-      x: 0,
+      lane: 1,
+      x: LANE_X[1],
       y: 0,
       z: 0,
       vy: 0,
@@ -241,13 +258,15 @@ export class GameSimulation {
       invulnTimer: 0,
       health: maxHealth,
       maxHealth,
+      shieldActive: false,
+      turboTimer: 0,
     };
 
     this.boss = {
       active: mode === "boss",
-      lane: 0,
-      x: 0,
-      z: -15,
+      lane: 1,
+      x: LANE_X[1],
+      z: -14,
       health: BOSS_CHALLENGE_CONFIG.maxHealth,
       maxHealth: BOSS_CHALLENGE_CONFIG.maxHealth,
       attackTimer: BOSS_CHALLENGE_CONFIG.attackInterval,
@@ -256,8 +275,19 @@ export class GameSimulation {
     };
 
     this.timeRemaining = mode === "challenge40" ? 40 : 0;
+    this.countdownTimer = 0;
+    this.bossIntroTimer =
+      mode === "boss" && !callbacks.skipCountdown ? 1.2 : 0;
 
-    // Pre-populate initial highway ahead so gameplay starts immediately with action
+    if (this.bossIntroTimer > 0) {
+      memeAudio.play("boss_intro", "BOSS INCOMING!");
+    } else if (!callbacks.skipCountdown) {
+      memeAudio.play("countdown_go", "CHALO NETAJI!");
+      this.calloutText = "CHALO NETAJI!";
+      this.calloutId += 1;
+    }
+
+    // Pre-populate initial 4-lane highway ahead
     for (let i = 0; i < 6; i++) {
       this.spawnTrafficRow();
     }
@@ -270,23 +300,29 @@ export class GameSimulation {
   }
 
   public moveLeft(): void {
-    if (this.finished) return;
-    if (this.player.lane > -1) {
+    if (this.finished || this.countdownTimer > 0 || this.bossIntroTimer > 0) {
+      return;
+    }
+    if (this.player.lane > 0) {
       this.player.lane = (this.player.lane - 1) as LaneIndex;
       memeAudio.play("dodge");
     }
   }
 
   public moveRight(): void {
-    if (this.finished) return;
-    if (this.player.lane < 1) {
+    if (this.finished || this.countdownTimer > 0 || this.bossIntroTimer > 0) {
+      return;
+    }
+    if (this.player.lane < 3) {
       this.player.lane = (this.player.lane + 1) as LaneIndex;
       memeAudio.play("dodge");
     }
   }
 
   public jump(): void {
-    if (this.finished) return;
+    if (this.finished || this.countdownTimer > 0 || this.bossIntroTimer > 0) {
+      return;
+    }
     if (!this.player.isJumping && this.player.y <= 0.02) {
       this.player.isJumping = true;
       this.player.isSliding = false;
@@ -298,9 +334,10 @@ export class GameSimulation {
   }
 
   public slide(): void {
-    if (this.finished) return;
+    if (this.finished || this.countdownTimer > 0 || this.bossIntroTimer > 0) {
+      return;
+    }
     if (this.player.isJumping) {
-      // Fast-fall
       this.player.vy = Math.min(this.player.vy, -14);
       return;
     }
@@ -312,7 +349,9 @@ export class GameSimulation {
   }
 
   public triggerKick(): boolean {
-    if (this.finished) return false;
+    if (this.finished || this.countdownTimer > 0 || this.bossIntroTimer > 0) {
+      return false;
+    }
     if (this.player.kickCooldownTimer > 0 || this.player.isKicking) {
       return false;
     }
@@ -323,7 +362,6 @@ export class GameSimulation {
     this.player.kickCooldownTimer = this.character.stats.kickCooldown;
     this.player.animState = "kick";
 
-    // Immediate hit check for ultra-responsive arcade feel, plus window during kick
     this.evaluateKickHit();
     return true;
   }
@@ -332,10 +370,33 @@ export class GameSimulation {
     if (this.finished) return;
     const dt = Math.min(dtRaw, 0.05);
 
+    // Boss cutaway intro
+    if (this.bossIntroTimer > 0) {
+      this.bossIntroTimer = Math.max(0, this.bossIntroTimer - dt);
+      this.callbacks.onHudSync?.();
+      return;
+    }
+
+    // 3-2-1 Countdown before movement begins
+    if (this.countdownTimer > 0) {
+      this.countdownTimer = Math.max(0, this.countdownTimer - dt);
+      const step = Math.ceil(this.countdownTimer / 0.5);
+      if (step < this.lastCountdownBeep && step > 0) {
+        this.lastCountdownBeep = step;
+        memeAudio.play("countdown_beep");
+      }
+      if (this.countdownTimer === 0) {
+        memeAudio.play("countdown_go", "RUSH!");
+        this.calloutText = "CHALO NETAJI!";
+        this.calloutId += 1;
+      }
+      this.callbacks.onHudSync?.();
+      return;
+    }
+
     this.elapsedTime += dt;
     this.screenShake = Math.max(0, this.screenShake - dt * 3.5);
 
-    // 40-second challenge timer
     if (this.mode === "challenge40") {
       this.timeRemaining = Math.max(0, this.timeRemaining - dt);
       if (this.timeRemaining <= 0) {
@@ -344,24 +405,36 @@ export class GameSimulation {
       }
     }
 
-    // Difficulty scaling
+    // Chai Turbo boost timer
+    if (this.player.turboTimer > 0) {
+      this.player.turboTimer = Math.max(0, this.player.turboTimer - dt);
+    }
+
     const difficultyMultiplier =
       1 + Math.min(0.65, this.elapsedTime / 90);
-    const targetSpeed = this.player.baseSpeed * difficultyMultiplier;
-    this.player.speed += (targetSpeed - this.player.speed) * dt * 2;
+    const turboMult = this.player.turboTimer > 0 ? 1.45 : 1.0;
+    const targetSpeed =
+      this.player.baseSpeed * difficultyMultiplier * turboMult;
+    this.player.speed += (targetSpeed - this.player.speed) * dt * 3;
 
-    // Move forward (negative Z is forward on highway)
+    // Move forward
     const dz = this.player.speed * dt;
     this.player.z -= dz;
     this.distance += dz;
     this.score += dz * SCORING_CONFIG.distancePointsPerMeter * 0.2;
 
-    // Smooth lane X interpolation
+    // Dynamic Rank 8 -> 1
+    this.rank = Math.max(
+      1,
+      8 - Math.floor(this.kicks / 2 + this.distance / 180)
+    );
+
+    // Smooth lane X interpolation + lean
     const targetX = LANE_X[this.player.lane];
     const handlingFactor = 9 + this.character.stats.handling * 0.9;
     const dx = targetX - this.player.x;
     this.player.x += dx * Math.min(1, dt * handlingFactor);
-    this.player.leanAngle = Math.max(-0.45, Math.min(0.45, -dx * 0.14));
+    this.player.leanAngle = Math.max(-0.48, Math.min(0.48, -dx * 0.16));
 
     // Jump physics
     if (this.player.isJumping) {
@@ -382,7 +455,7 @@ export class GameSimulation {
       }
     }
 
-    // Kick state & hit frame window
+    // Kick cooldown & hit window
     if (this.player.kickCooldownTimer > 0) {
       this.player.kickCooldownTimer = Math.max(
         0,
@@ -399,7 +472,6 @@ export class GameSimulation {
       }
     }
 
-    // Hit / Invulnerability timers
     if (this.player.hitTimer > 0) {
       this.player.hitTimer = Math.max(0, this.player.hitTimer - dt);
     }
@@ -407,7 +479,6 @@ export class GameSimulation {
       this.player.invulnTimer = Math.max(0, this.player.invulnTimer - dt);
     }
 
-    // Combo window
     if (this.combo > 0) {
       this.comboTimer -= dt;
       if (this.comboTimer <= 0) {
@@ -415,7 +486,6 @@ export class GameSimulation {
       }
     }
 
-    // Update animation state priority
     if (this.player.hitTimer > 0) {
       this.player.animState = "hit";
     } else if (this.player.isKicking) {
@@ -435,7 +505,6 @@ export class GameSimulation {
       this.updateBoss(dt);
     }
 
-    // Check Mission completion
     if (this.mode === "mission") {
       const progress = this.getMissionProgress();
       if (progress >= this.mission.targetValue) {
@@ -486,9 +555,9 @@ export class GameSimulation {
 
     for (const r of this.rivals) {
       if (!r.active || r.kicked) continue;
-      const dz = this.player.z - r.z; // positive when rival is ahead
+      const dz = this.player.z - r.z;
       const dx = Math.abs(this.player.x - r.x);
-      if (dz >= -1.2 && dz <= KICK_RANGE_Z && dx <= KICK_RANGE_X) {
+      if (dz >= -1.5 && dz <= KICK_RANGE_Z && dx <= KICK_RANGE_X) {
         const dist = Math.hypot(dx, dz);
         if (dist < bestDist) {
           bestDist = dist;
@@ -504,43 +573,53 @@ export class GameSimulation {
   }
 
   private applyRivalKick(rival: RivalEntity, isPerfect: boolean): void {
+    const isCounter = rival.isTelegraphing;
     rival.kicked = true;
+    rival.countered = isCounter;
+    rival.isTelegraphing = false;
     rival.reactionTimer = 0;
+    rival.comicBubble = isCounter ? "@#!?" : "OUCH!";
     rival.reactionType =
       REACTION_TYPES[Math.floor(Math.random() * REACTION_TYPES.length)];
 
     const sideDir = rival.x >= this.player.x ? 1 : -1;
-    rival.vx = sideDir * (11 + this.character.stats.kickPower * 0.8);
-    rival.vy = 9 + this.character.stats.kickPower * 0.6;
-    rival.vz = -18 - this.character.stats.kickPower * 1.2;
-    rival.rotSpin = sideDir * 12;
+    const powerMult = isCounter ? 1.45 : 1.0;
+    rival.vx =
+      sideDir * (12 + this.character.stats.kickPower * 0.85) * powerMult;
+    rival.vy = (9.5 + this.character.stats.kickPower * 0.6) * powerMult;
+    rival.vz = (-18 - this.character.stats.kickPower * 1.2) * powerMult;
+    rival.rotSpin = sideDir * (isCounter ? 18 : 12);
 
     this.kicks += 1;
     this.combo += 1;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.comboTimer = SCORING_CONFIG.comboWindowSeconds;
 
-    const kickType: KickType = this.character.specialKickType;
+    const kickType: KickType = isCounter
+      ? "counter"
+      : this.character.specialKickType;
     const points = calculateKickScore(kickType, this.combo, isPerfect);
     this.score += points;
-    this.screenShake = 0.35;
+    this.screenShake = isCounter ? 0.55 : 0.35;
 
-    const callouts = this.character.kickCallouts;
-    const callout =
-      isPerfect
-        ? `PERFECT! +${points}`
-        : this.combo >= 3
-          ? `${this.combo}x COMBO! ${callouts[this.combo % callouts.length]}`
-          : `${callouts[this.kicks % callouts.length]} +${points}`;
+    const callout = isCounter
+      ? `COUNTER! +${points}`
+      : this.combo >= 2
+        ? `${this.combo}X LAAT! +${points}`
+        : `LAAT! +${points}`;
 
     this.calloutText = callout;
     this.calloutId += 1;
 
     // Trigger meme audio ONLY on valid kick!
     let audioCat: AudioCategory = "normal_kick";
-    if (isPerfect) {
+    if (isCounter) {
+      audioCat = "counter_kick";
+    } else if (rival.characterId === "rahul") {
+      audioCat = "boss_kick";
+    } else if (isPerfect) {
       audioCat = "perfect_kick";
-    } else if (this.combo >= 3) {
+    } else if (this.combo >= 2) {
       audioCat = "combo_kick";
     } else if (kickType === "powerful") {
       audioCat = "powerful_kick";
@@ -560,7 +639,7 @@ export class GameSimulation {
     const damage = 15 + this.character.stats.kickPower * 1.2;
     this.boss.health = Math.max(0, this.boss.health - damage);
     this.boss.hitFlashTimer = 0.35;
-    this.boss.z -= 7; // Boss gets knocked forward slightly
+    this.boss.z -= 7;
 
     this.kicks += 1;
     this.combo += 1;
@@ -585,16 +664,18 @@ export class GameSimulation {
 
   private updateTraffic(dt: number): void {
     const playerZ = this.player.z;
+    let closestDjDist = Infinity;
 
     for (const item of this.traffic) {
       if (!item.active) continue;
 
       if (item.kind === "vehicle") {
-        // Traffic moves forward (negative Z) at its own slower pace
         item.z -= item.speed * dt;
+        if (item.vehicleType === "dj_truck") {
+          closestDjDist = Math.min(closestDjDist, Math.abs(playerZ - item.z));
+        }
       }
 
-      // Recycle behind camera
       if (item.z > playerZ + 18) {
         if (!item.dodged) {
           item.dodged = true;
@@ -605,7 +686,6 @@ export class GameSimulation {
         continue;
       }
 
-      // Collision check
       if (this.player.invulnTimer <= 0) {
         const halfW = (item.width + 0.85) * 0.5;
         const halfL = (item.length + 1.1) * 0.5;
@@ -616,29 +696,51 @@ export class GameSimulation {
           item.jumpable && this.player.y > item.height * 0.65;
 
         if (dx < halfW && dz < halfL && !jumpClears) {
-          this.handlePlayerCollision(item);
+          this.handlePlayerCollision(item, false);
         }
       }
     }
 
-    // Remove inactive and spawn new rows ahead
+    // Layer 2: Update DJ Truck proximity bass
+    memeAudio.setDjProximity(
+      closestDjDist < 40 ? Math.max(0, 1 - closestDjDist / 40) : 0
+    );
+
     this.traffic = this.traffic.filter((t) => t.active);
     while (this.spawnZCursor > playerZ - 140) {
       this.spawnTrafficRow();
     }
   }
 
-  private handlePlayerCollision(item: TrafficEntity): void {
-    item.active = false;
+  private handlePlayerCollision(
+    item: TrafficEntity | null,
+    isRivalKick: boolean
+  ): void {
+    if (item) item.active = false;
+
+    if (this.player.shieldActive) {
+      this.player.shieldActive = false;
+      this.player.invulnTimer = 1.0;
+      this.screenShake = 0.35;
+      this.calloutText = "SHIELD SAVED!";
+      this.calloutId += 1;
+      memeAudio.play("shield_pickup", "SHIELD SAVED!");
+      this.callbacks.onHudSync?.();
+      return;
+    }
+
     this.player.health = Math.max(0, this.player.health - 1);
     this.player.hitTimer = 0.45;
     this.player.invulnTimer = 1.35;
     this.combo = 0;
     this.screenShake = 0.6;
-    this.calloutText = "ARRE BAAP RE!";
+    this.calloutText = isRivalKick ? "DHOKA! KICKED!" : "ARRE BAAP RE!";
     this.calloutId += 1;
 
-    memeAudio.play("collision", "ARRE BAAP RE!");
+    memeAudio.play(
+      isRivalKick ? "player_kicked" : "collision",
+      this.calloutText
+    );
 
     if (this.player.health <= 0) {
       this.player.animState = "defeat";
@@ -668,10 +770,42 @@ export class GameSimulation {
           r.active = false;
         }
       } else {
-        // Rival moves forward slower than player so player catches up to kick
         r.z -= r.speed * dt;
         if (r.z > playerZ + 12) {
           r.active = false;
+          continue;
+        }
+
+        // Rival Telegraph & Counter System (0.6s red "!" warning window)
+        const dz = playerZ - r.z; // positive when rival is ahead
+        const dx = Math.abs(this.player.x - r.x);
+
+        if (r.telegraphCooldown > 0) {
+          r.telegraphCooldown = Math.max(0, r.telegraphCooldown - dt);
+        }
+
+        if (r.isTelegraphing) {
+          r.telegraphTimer -= dt;
+          if (r.telegraphTimer <= 0) {
+            r.isTelegraphing = false;
+            r.telegraphCooldown = 2.5;
+            if (
+              dx < 2.2 &&
+              dz > -1.5 &&
+              dz < 3.6 &&
+              this.player.invulnTimer <= 0
+            ) {
+              this.handlePlayerCollision(null, true);
+            }
+          }
+        } else if (
+          r.telegraphCooldown <= 0 &&
+          dx < 2.6 &&
+          dz >= 1.5 &&
+          dz <= 7.2
+        ) {
+          r.isTelegraphing = true;
+          r.telegraphTimer = 0.6;
         }
       }
     }
@@ -693,11 +827,25 @@ export class GameSimulation {
       }
       const dx = Math.abs(this.player.x - c.x);
       const dz = Math.abs(this.player.z - c.z);
-      if (dx < 1.35 && dz < 1.5 && this.player.y < 2.2) {
+      if (dx < 1.45 && dz < 1.6 && this.player.y < 2.2) {
         c.active = false;
         c.collected = true;
-        this.score += SCORING_CONFIG.bonusCollection;
-        memeAudio.play("coin");
+        if (c.kind === "shield") {
+          this.player.shieldActive = true;
+          this.score += 100;
+          this.calloutText = "SHIELD ON!";
+          this.calloutId += 1;
+          memeAudio.play("shield_pickup", "SHIELD ON!");
+        } else if (c.kind === "chai_turbo") {
+          this.player.turboTimer = 4.0;
+          this.score += 120;
+          this.calloutText = "CHAI TURBO!";
+          this.calloutId += 1;
+          memeAudio.play("chai_turbo", "CHAI TURBO!");
+        } else {
+          this.score += SCORING_CONFIG.bonusCollection;
+          memeAudio.play("coin");
+        }
       }
     }
 
@@ -708,7 +856,6 @@ export class GameSimulation {
   }
 
   private updateBoss(dt: number): void {
-    // Keep boss ahead of player
     const targetBossZ = this.player.z - 12.5;
     this.boss.z += (targetBossZ - this.boss.z) * Math.min(1, dt * 4);
     this.boss.hitFlashTimer = Math.max(0, this.boss.hitFlashTimer - dt);
@@ -719,8 +866,7 @@ export class GameSimulation {
     this.boss.attackTimer -= dt;
     if (this.boss.attackTimer <= 0) {
       this.boss.attackTimer = BOSS_CHALLENGE_CONFIG.attackInterval;
-      // Boss switches lane and drops a jumpable barricade
-      const lanes: LaneIndex[] = [-1, 0, 1];
+      const lanes: LaneIndex[] = [0, 1, 2, 3];
       const nextLane = lanes[Math.floor(Math.random() * lanes.length)];
       this.boss.lane = nextLane;
       this.boss.taunt =
@@ -732,12 +878,12 @@ export class GameSimulation {
         id: this.nextEntityId++,
         active: true,
         kind: "obstacle",
-        obstacleType: "barricade",
+        obstacleType: "police_naka",
         lane: nextLane,
         x: LANE_X[nextLane],
         y: 0,
         z: this.boss.z + 2,
-        width: 2.0,
+        width: 2.2,
         height: 1.0,
         length: 0.7,
         speed: 0,
@@ -749,14 +895,14 @@ export class GameSimulation {
   }
 
   private spawnTrafficRow(): void {
-    const lanes: LaneIndex[] = [-1, 0, 1];
-    // Fairness guarantee: never occupy all 3 lanes at the same Z slice!
-    const count = Math.random() < 0.48 ? 2 : 1;
+    const lanes: LaneIndex[] = [0, 1, 2, 3];
+    // 4-lane fairness guarantee: occupy at most 2 or 3 of 4 lanes, always leaving >= 1 open lane!
+    const count = Math.random() < 0.45 ? 2 : 1;
     const shuffled = [...lanes].sort(() => Math.random() - 0.5);
     const chosenLanes = shuffled.slice(0, count);
 
     for (const lane of chosenLanes) {
-      const isObstacle = Math.random() < 0.34;
+      const isObstacle = Math.random() < 0.36;
       if (isObstacle) {
         const obsPool = this.environment.obstacleTypes;
         const obsType = obsPool[Math.floor(Math.random() * obsPool.length)];
@@ -809,9 +955,8 @@ export class GameSimulation {
   }
 
   private spawnRival(): void {
-    const lanes: LaneIndex[] = [-1, 0, 1];
+    const lanes: LaneIndex[] = [0, 1, 2, 3];
     const lane = lanes[Math.floor(Math.random() * lanes.length)];
-    // Ensure Rahul Ji appears frequently as a rival, plus other characters
     const rivalPool: CharacterId[] =
       this.character.id === "rahul"
         ? ["modi", "kejri", "yogi", "lalu"]
@@ -830,6 +975,11 @@ export class GameSimulation {
       z: this.rivalSpawnCursor,
       speed: 9 + Math.random() * 3,
       kicked: false,
+      countered: false,
+      isTelegraphing: false,
+      telegraphTimer: 0,
+      telegraphCooldown: 0,
+      comicBubble: "",
       reactionType: "fly_back",
       reactionTimer: 0,
       vx: 0,
@@ -839,30 +989,57 @@ export class GameSimulation {
       isBoss: false,
     });
 
-    this.rivalSpawnCursor -= 18 + Math.random() * 10;
+    this.rivalSpawnCursor -= 16 + Math.random() * 9;
   }
 
   private spawnCollectibleRow(): void {
-    const lanes: LaneIndex[] = [-1, 0, 1];
+    const lanes: LaneIndex[] = [0, 1, 2, 3];
     const lane = lanes[Math.floor(Math.random() * lanes.length)];
-    for (let i = 0; i < 3; i++) {
+    const roll = Math.random();
+
+    if (roll < 0.16) {
       this.collectibles.push({
         id: this.nextEntityId++,
         active: true,
-        kind: i === 1 ? "ladoo" : "coin",
+        kind: "shield",
         lane,
         x: LANE_X[lane],
-        y: 0.9,
-        z: this.collectibleCursor - i * 2.4,
+        y: 1.0,
+        z: this.collectibleCursor,
         collected: false,
       });
+    } else if (roll < 0.34) {
+      this.collectibles.push({
+        id: this.nextEntityId++,
+        active: true,
+        kind: "chai_turbo",
+        lane,
+        x: LANE_X[lane],
+        y: 1.0,
+        z: this.collectibleCursor,
+        collected: false,
+      });
+    } else {
+      for (let i = 0; i < 3; i++) {
+        this.collectibles.push({
+          id: this.nextEntityId++,
+          active: true,
+          kind: i === 1 ? "ladoo" : "coin",
+          lane,
+          x: LANE_X[lane],
+          y: 0.9,
+          z: this.collectibleCursor - i * 2.4,
+          collected: false,
+        });
+      }
     }
-    this.collectibleCursor -= 24;
+    this.collectibleCursor -= 22;
   }
 
   private endGame(won: boolean, reason: string): void {
     if (this.finished) return;
     this.finished = true;
+    memeAudio.setDjProximity(0);
     const finalScore = Math.floor(this.score);
     const coinsEarned = calculateCoinsEarned(
       finalScore,

@@ -3,6 +3,7 @@ import type { KickType } from "@/types/game";
 export const SCORING_CONFIG = {
   normalKick: 100,
   perfectKick: 200,
+  counterKick: 300,
   powerfulKick: 150,
   doubleKick: 180,
   spinKick: 160,
@@ -31,7 +32,9 @@ export function calculateKickScore(
   isPerfectTiming: boolean
 ): number {
   let base: number = SCORING_CONFIG.normalKick;
-  if (isPerfectTiming) {
+  if (kickType === "counter") {
+    base = SCORING_CONFIG.counterKick;
+  } else if (isPerfectTiming) {
     base = SCORING_CONFIG.perfectKick;
   } else {
     switch (kickType) {

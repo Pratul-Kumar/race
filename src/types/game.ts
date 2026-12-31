@@ -15,7 +15,7 @@ export type GameScreen =
 
 export type QualityLevel = "low" | "medium" | "high";
 
-export type LaneIndex = -1 | 0 | 1;
+export type LaneIndex = 0 | 1 | 2 | 3;
 
 export type CharacterId =
   | "modi"
@@ -50,6 +50,7 @@ export type KickType =
   | "powerful"
   | "double"
   | "spin"
+  | "counter"
   | "boss_hit"
   | "finisher";
 
@@ -67,7 +68,9 @@ export type AudioCategory =
   | "double_kick"
   | "combo_kick"
   | "perfect_kick"
+  | "counter_kick"
   | "boss_kick"
+  | "boss_intro"
   | "rival_knockback"
   | "crowd_reaction"
   | "victory"
@@ -75,7 +78,13 @@ export type AudioCategory =
   | "jump"
   | "dodge"
   | "coin"
+  | "shield_pickup"
+  | "chai_turbo"
+  | "countdown_beep"
+  | "countdown_go"
   | "collision"
+  | "player_kicked"
+  | "credits"
   | "menu_click";
 
 export interface CharacterStats {
@@ -124,6 +133,7 @@ export type TrafficVehicleType =
   | "car"
   | "bus"
   | "truck"
+  | "dj_truck"
   | "auto"
   | "motorcycle"
   | "tractor"
@@ -132,6 +142,7 @@ export type TrafficVehicleType =
 
 export type ObstacleType =
   | "barricade"
+  | "police_naka"
   | "pothole"
   | "cone"
   | "construction"
@@ -223,6 +234,11 @@ export interface RivalEntity {
   z: number;
   speed: number;
   kicked: boolean;
+  countered: boolean;
+  isTelegraphing: boolean;
+  telegraphTimer: number;
+  telegraphCooldown: number;
+  comicBubble: string;
   reactionType: ReactionType;
   reactionTimer: number;
   vx: number;
@@ -235,7 +251,7 @@ export interface RivalEntity {
 export interface CollectibleEntity {
   id: number;
   active: boolean;
-  kind: "coin" | "ladoo" | "boost";
+  kind: "coin" | "ladoo" | "shield" | "chai_turbo";
   lane: LaneIndex;
   x: number;
   y: number;
